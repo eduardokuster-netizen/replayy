@@ -12,7 +12,8 @@
 html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,sans-serif}
 body{padding:env(safe-area-inset-top,0) 12px env(safe-area-inset-bottom,0)}
 h1{font-size:18px;margin:12px 0}
-video{width:100%;border-radius:12px;background:#000;max-height:38vh;object-fit:cover}
+video{width:100%;border-radius:12px;background:#000;object-fit:contain;max-height:45vh}
+#v{aspect-ratio:16/9}
 .row{display:flex;gap:8px;margin:8px 0;align-items:center}
 button,select{flex:1;padding:12px;border:0;border-radius:12px;font-size:15px;font-weight:600;background:var(--ac);color:#fff;min-width:0}
 button.sec,select{background:var(--card);color:var(--fg)}
@@ -21,28 +22,29 @@ input[type=range]{flex:1}
 .small{font-size:13px;opacity:.85;margin:4px 0}
 .rec{color:var(--bad)}
 .clip{background:var(--card);border-radius:12px;padding:10px;margin:10px 0}
-.clip video{max-height:28vh}
+.clip video{max-height:30vh}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:99}
 #flash.on{opacity:1;transition:none}
 </style>
 </head>
 <body>
 <div id="flash"></div>
-<h1>Replay ✋</h1>
+<h1>Replay 🎾</h1>
 <video id="v" playsinline muted autoplay></video>
 <div id="st" class="small">Listo. Toca “Iniciar”.</div>
-<div id="det" class="small">✋ Detector: cargando…</div>
+<div id="det" class="small">Detector: cargando…</div>
 <div id="info" class="small"></div>
 <div class="row">
   <button id="go">Iniciar</button>
   <button id="man" class="sec">Guardar ahora</button>
 </div>
+<div class="row"><button id="mode" class="sec">Gesto: ✋ Mano abierta</button></div>
 <div class="row">
   <select id="dur"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select>
-  <select id="cam"><option value="environment">Trasera</option><option value="user">Frontal</option></select>
+  <select id="cam"><option value="ultra" selected>Trasera 0.5×</option><option value="environment">Trasera normal</option><option value="user">Frontal</option></select>
 </div>
 <div class="row">
-  <select id="res"><option value="640x480">480p</option><option value="1280x720" selected>720p</option><option value="1920x1080">1080p</option><option value="3840x2160">4K</option></select>
+  <select id="res"><option value="640x480">480p</option><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="3840x2160">4K</option></select>
   <select id="fps"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select>
 </div>
 <div class="row" id="zrow" hidden><span>🔍 Zoom</span><input type="range" id="zoom" min="1" max="2" step="0.1" value="1"><span id="zval">1x</span></div>
@@ -56,15 +58,22 @@ input[type=range]{flex:1}
 <script type="module">
 const $ = id => document.getElementById(id);
 const v = $('v'), st = $('st');
-const COOLDOWN = 3000, NEED = 3;
+const COOLDOWN = 3000, NEED = 3, ARMS_HOLD = 800;
 const BITRATE = {480:2.5e6, 720:5e6, 1080:10e6, 2160:25e6};
-let rec, header = null, chunks = [], mime = '', recognizer, det = 'cargando…', seen = 'nada';
-let lastSave = 0, hits = 0, wake, running = false, track, actx;
+const MODES = [['mano','✋ Mano abierta'], ['brazos','🙌 Brazos arriba'], ['ambos','✋+🙌 Ambos']];
+let rec, header = null, chunks = [], mime = '', gestRec, poseRec, detG = 'cargando…', detP = 'cargando…', seen = '';
+let lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1, mode = 0;
 
 // ---------- ajustes guardados ----------
 const KEYS = ['dur','cam','res','fps'];
-try { KEYS.forEach(k => { const x = localStorage.getItem('rp_' + k); if (x) $(k).value = x; }); } catch(e){}
-const saveSettings = () => { try { KEYS.forEach(k => localStorage.setItem('rp_' + k, $(k).value)); } catch(e){} };
+try {
+  KEYS.forEach(k => { const x = localStorage.getItem('rp2_' + k); if (x) $(k).value = x; });
+  mode = +(localStorage.getItem('rp2_mode') || 0);
+} catch(e){}
+const saveSettings = () => { try { KEYS.forEach(k => localStorage.setItem('rp2_' + k, $(k).value)); localStorage.setItem('rp2_mode', mode); } catch(e){} };
+const showMode = () => $('mode').textContent = 'Gesto: ' + MODES[mode][1] + ' (toca para cambiar)';
+showMode();
+$('mode').onclick = () => { mode = (mode + 1) % MODES.length; hits = 0; armsSince = 0; showMode(); saveSettings(); };
 
 // ---------- almacenamiento (IndexedDB) ----------
 const dbp = new Promise((res, rej) => {
@@ -72,8 +81,8 @@ const dbp = new Promise((res, rej) => {
   r.onupgradeneeded = () => r.result.createObjectStore('clips', {keyPath:'id', autoIncrement:true});
   r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
 });
-const tx = async (mode, fn) => { const db = await dbp; return new Promise((res, rej) => {
-  const t = db.transaction('clips', mode), s = t.objectStore('clips'), q = fn(s);
+const tx = async (m, fn) => { const db = await dbp; return new Promise((res, rej) => {
+  const t = db.transaction('clips', m), s = t.objectStore('clips'), q = fn(s);
   t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error); }); };
 const dbAdd = o => tx('readwrite', s => s.add(o));
 const dbAll = () => tx('readonly', s => s.getAll());
@@ -96,36 +105,62 @@ async function flash(){
   beep(); navigator.vibrate?.(200);
 }
 function showDet(){
-  $('det').textContent = det === 'listo' ? '✋ Detector listo · ve: ' + seen : '✋ Detector: ' + det;
+  const m = MODES[mode][0], parts = [];
+  if (m !== 'brazos') parts.push('✋ ' + (detG === 'listo' ? 'listo' : detG));
+  if (m !== 'mano') parts.push('🙌 ' + (detP === 'listo' ? 'listo' : detP));
+  $('det').textContent = 'Detector ' + parts.join(' · ') + (seen ? ' · ve: ' + seen : '');
 }
 
-// ---------- detector de gestos (se carga al abrir la página) ----------
-async function loadModel(){
+// ---------- detectores (se cargan al abrir la página) ----------
+async function loadModels(){
+  const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const store = 'https://storage.googleapis.com/mediapipe-models/';
+  let mod, fs;
+  try{ mod = await import(base + '/vision_bundle.mjs'); fs = await mod.FilesetResolver.forVisionTasks(base + '/wasm'); }
+  catch(e){ detG = detP = 'ERROR al cargar (' + (e.message || e) + ')'; showDet(); return; }
   try{
-    const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-    const mod = await import(base + '/vision_bundle.mjs');
-    const fs = await mod.FilesetResolver.forVisionTasks(base + '/wasm');
-    recognizer = await mod.GestureRecognizer.createFromOptions(fs, {
-      baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', delegate:'CPU'},
+    gestRec = await mod.GestureRecognizer.createFromOptions(fs, {
+      baseOptions:{modelAssetPath: store + 'gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', delegate:'CPU'},
       runningMode:'VIDEO', numHands:1 });
-    det = 'listo';
-  }catch(e){ det = 'ERROR al cargar (' + (e.message || e) + ')'; }
+    detG = 'listo';
+  }catch(e){ detG = 'ERROR (' + (e.message || e) + ')'; }
+  showDet();
+  try{
+    poseRec = await mod.PoseLandmarker.createFromOptions(fs, {
+      baseOptions:{modelAssetPath: store + 'pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate:'CPU'},
+      runningMode:'VIDEO', numPoses:4 });
+    detP = 'listo';
+  }catch(e){ detP = 'ERROR (' + (e.message || e) + ')'; }
   showDet();
 }
-loadModel();
+loadModels();
 
 // ---------- cámara y grabación ----------
+const gUM = video => navigator.mediaDevices.getUserMedia({video, audio:true});
+async function openStream(W, H, fps){
+  const base = {width:{ideal:W}, height:{ideal:H}, frameRate:{ideal:fps}}, sel = $('cam').value;
+  ultra = false;
+  if (sel === 'user') return gUM({...base, facingMode:{ideal:'user'}});
+  let s = await gUM({...base, facingMode:{ideal:'environment'}});
+  if (sel === 'ultra') {
+    try{
+      const d = (await navigator.mediaDevices.enumerateDevices()).find(x => x.kind === 'videoinput' && /ultra/i.test(x.label));
+      if (d) { s.getTracks().forEach(t => t.stop()); s = await gUM({...base, deviceId:{exact:d.deviceId}}); ultra = true; }
+    }catch(e){}
+  }
+  return s;
+}
 async function start(){
   try{
     saveSettings();
     const [W, H] = $('res').value.split('x').map(Number), fps = +$('fps').value;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:{ideal:$('cam').value}, width:{ideal:W}, height:{ideal:H}, frameRate:{ideal:fps}}, audio:true});
+    const stream = await openStream(W, H, fps);
     track = stream.getVideoTracks()[0];
     v.srcObject = stream; await v.play();
     const s = track.getSettings();
-    $('info').textContent = 'Cámara real: ' + s.width + '×' + s.height + (s.frameRate ? ' @ ' + Math.round(s.frameRate) + ' fps' : '');
-    setupZoom();
+    if (s.width && s.height) v.style.aspectRatio = s.width + '/' + s.height; // el preview muestra exactamente lo que se graba
+    $('info').textContent = 'Cámara real: ' + s.width + '×' + s.height + (s.frameRate ? ' @ ' + Math.round(s.frameRate) + ' fps' : '') + (ultra ? ' · ultra gran angular' : '');
+    await setupZoom();
     mime = pickMime(); header = null; chunks = [];
     const opts = {videoBitsPerSecond: BITRATE[H] || 5e6}; if (mime) opts.mimeType = mime;
     rec = new MediaRecorder(stream, opts);
@@ -151,37 +186,54 @@ function stopCam(){
   $('zrow').hidden = true;
 }
 function stop(){ stopCam(); $('go').textContent = 'Iniciar'; st.textContent = 'Detenido.'; }
-
-// cambiar resolución, fps o cámara con la grabación en marcha: reinicia la cámara (el buffer se vacía)
 ['res','fps','cam'].forEach(id => $(id).onchange = () => { saveSettings(); if (running) { stopCam(); start(); } });
 $('dur').onchange = saveSettings;
 
-// ---------- zoom ----------
-function setupZoom(){
+// ---------- zoom (por defecto 0.5×) ----------
+async function setupZoom(){
   const c = track.getCapabilities?.() || {};
-  if (!c.zoom) { $('zrow').hidden = true; $('info').textContent += ' · zoom no disponible en este navegador/cámara'; return; }
+  if (!c.zoom) { $('zrow').hidden = true; $('info').textContent += ' · zoom no disponible'; return; }
+  zfactor = ultra ? 0.5 : 1;                       // en la lente ultra gran angular, zoom 1 equivale a 0.5×
+  const target = Math.max(c.zoom.min, 0.5 / zfactor);
   const z = $('zoom'); z.min = c.zoom.min; z.max = c.zoom.max; z.step = c.zoom.step || 0.1;
-  z.value = track.getSettings().zoom || c.zoom.min; $('zval').textContent = (+z.value).toFixed(1) + 'x';
+  try{ await track.applyConstraints({advanced:[{zoom:target}]}); }catch(e){}
+  z.value = track.getSettings().zoom || target; $('zval').textContent = (z.value * zfactor).toFixed(1) + 'x';
   $('zrow').hidden = false;
+  if ($('cam').value === 'ultra' && !ultra) $('info').textContent += ' · no encontré la lente ultra gran angular; zoom mínimo ' + (c.zoom.min).toFixed(1) + 'x';
 }
 $('zoom').oninput = async e => {
-  const val = +e.target.value; $('zval').textContent = val.toFixed(1) + 'x';
+  const val = +e.target.value; $('zval').textContent = (val * zfactor).toFixed(1) + 'x';
   try{ await track.applyConstraints({advanced:[{zoom:val}]}); }catch(err){}
 };
 
-// ---------- bucle del gesto ----------
+// ---------- detección de gestos ----------
+function palmOpen(){
+  if (!gestRec) return false;
+  const g = gestRec.recognizeForVideo(v, performance.now()).gestures?.[0]?.[0];
+  seen = g ? g.categoryName + ' ' + Math.round(g.score * 100) + '%' : 'nada';
+  hits = (g && g.categoryName === 'Open_Palm' && g.score > 0.6) ? hits + 1 : 0;
+  return hits >= NEED;
+}
+function armsUp(){
+  if (!poseRec) return false;
+  const people = poseRec.detectForVideo(v, performance.now()).landmarks || [];
+  const ok = people.some(p => { const n = p[0], l = p[15], r = p[16];   // nariz y muñecas
+    return n && l && r && (l.visibility ?? 1) > .5 && (r.visibility ?? 1) > .5 && l.y < n.y && r.y < n.y; });
+  seen = people.length + ' persona(s)' + (ok ? ' · brazos arriba' : '');
+  armsSince = ok ? (armsSince || Date.now()) : 0;
+  return ok && Date.now() - armsSince >= ARMS_HOLD;
+}
 function loop(){
   if (!running) return;
-  if (recognizer && v.readyState >= 2 && v.videoWidth) {
+  if (v.readyState >= 2 && v.videoWidth) {
     try{
-      const g = recognizer.recognizeForVideo(v, performance.now()).gestures?.[0]?.[0];
-      seen = g ? g.categoryName + ' ' + Math.round(g.score * 100) + '%' : 'nada';
-      hits = (g && g.categoryName === 'Open_Palm' && g.score > 0.6) ? hits + 1 : 0;
-      if (hits >= NEED && Date.now() - lastSave > COOLDOWN) { hits = 0; save('gesto'); }
+      const m = MODES[mode][0];
+      const a = m !== 'brazos' ? palmOpen() : false, b = m !== 'mano' ? armsUp() : false;
+      if ((a || b) && Date.now() - lastSave > COOLDOWN) { hits = 0; armsSince = 0; save(a ? 'mano' : 'brazos'); }
     }catch(e){ seen = 'error ' + e.message; }
   }
   showDet();
-  st.innerHTML = '<span class="rec">● Grabando</span> · buffer ' + chunks.length + ' s · mano abierta, botón o voz = guardar';
+  st.innerHTML = '<span class="rec">● Grabando</span> · buffer ' + chunks.length + ' s';
   setTimeout(loop, 100);
 }
 
@@ -251,7 +303,7 @@ async function mergeAll(){
 
 // ---------- botón Bluetooth (cualquier tecla) ----------
 document.addEventListener('keydown', e => {
-  if (!running || e.repeat || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT' || ['Shift','Control','Alt','Meta'].includes(e.key)) return;
+  if (!running || e.repeat || ['SELECT','INPUT'].includes(e.target.tagName) || ['Shift','Control','Alt','Meta'].includes(e.key)) return;
   e.preventDefault();
   if (Date.now() - lastSave > COOLDOWN) save('botón');
 });
