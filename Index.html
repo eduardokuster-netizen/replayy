@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Replay</title>
+<style>
+:root{--bg:#0e1116;--fg:#f2f4f8;--card:#1a1f27;--ac:#22c55e;--bad:#ef4444}
+@media (prefers-color-scheme: light){:root{--bg:#f4f6f9;--fg:#111827;--card:#fff}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,sans-serif}
+body{padding:env(safe-area-inset-top,0) 12px env(safe-area-inset-bottom,0)}
+h1{font-size:18px;margin:12px 0}
+video{width:100%;border-radius:12px;background:#000;max-height:40vh;object-fit:cover}
+.row{display:flex;gap:8px;margin:8px 0}
+button,select{flex:1;padding:13px;border:0;border-radius:12px;font-size:15px;font-weight:600;background:var(--ac);color:#fff}
+button.sec,select{background:var(--card);color:var(--fg)}
+button.del{flex:0 0 auto;background:var(--bad)}
+#st{font-size:14px;opacity:.9;margin:6px 0}
+.rec{color:var(--bad)}
+.clip{background:var(--card);border-radius:12px;padding:10px;margin:10px 0}
+.clip video{max-height:28vh}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:99}
+#flash.on{opacity:1;transition:none}
+</style>
+</head>
+<body>
+<div id="flash"></div>
+<h1>Replay ✋</h1>
+<video id="v" playsinline muted autoplay></video>
+<div id="st">Listo. Toca “Iniciar”.</div>
+<div class="row">
+  <button id="go">Iniciar</button>
+  <button id="man" class="sec">Guardar ahora</button>
+</div>
+<div class="row">
+  <select id="dur"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select>
+  <select id="cam"><option value="environment">Cámara trasera</option><option value="user">Cámara frontal</option></select>
+</div>
+<div class="row"><button id="voz" class="sec">🎙 Voz: apagada</button><button id="merge" class="sec">Unir todos</button></div>
+<div id="clips"></div>
+<canvas id="cv" width="1280" height="720" hidden></canvas>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const v = $('v'), st = $('st');
+const COOLDOWN = 3000, NEED = 5;
+let rec, header = null, chunks = [], mime = '', recognizer, lastSave = 0, hits = 0, wake, running = false, track, actx;
+
+// ---------- almacenamiento (IndexedDB) ----------
+const dbp = new Promise((res, rej) => {
+  const r = indexedDB.open('replay', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('clips', {keyPath:'id', autoIncrement:true});
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+const tx = async (mode, fn) => { const db = await dbp; return new Promise((res, rej) => {
+  const t = db.transaction('clips', mode), s = t.objectStore('clips'), q = fn(s);
+  t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error); }); };
+const dbAdd = o => tx('readwrite', s => s.add(o));
+const dbAll = () => tx('readonly', s => s.getAll());
+const dbDel = id => tx('readwrite', s => s.delete(id));
+
+// ---------- utilidades ----------
+function pickMime(){
+  for (const m of ['video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+  return '';
+}
+function beep(){
+  try{ actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + .15); }catch(e){}
+}
+async function flash(){
+  // 1) linterna real (solo Android/Chrome); 2) destello de pantalla + pitido
+  try{ await track.applyConstraints({advanced:[{torch:true}]}); setTimeout(() => track.applyConstraints({advanced:[{torch:false}]}), 250); }catch(e){}
+  const f = $('flash'); f.classList.add('on'); requestAnimationFrame(() => setTimeout(() => f.classList.remove('on'), 120));
+  beep(); navigator.vibrate?.(200);
+}
+
+// ---------- detector ----------
+async function loadModel(){
+  st.textContent = 'Cargando detector de gestos…';
+  const mod = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const fs = await mod.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  recognizer = await mod.GestureRecognizer.createFromOptions(fs, {
+    baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task', delegate:'GPU'},
+    runningMode:'VIDEO', numHands:1 });
+}
+
+// ---------- grabación ----------
+async function start(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:$('cam').value, width:{ideal:1280}, height:{ideal:720}}, audio:true});
+    track = stream.getVideoTracks()[0];
+    v.srcObject = stream; await v.play();
+    mime = pickMime(); header = null; chunks = [];
+    rec = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
+    rec.ondataavailable = e => {
+      if (!e.data.size) return;
+      if (!header) { header = e.data; return; }
+      chunks.push(e.data);
+      const max = +$('dur').value;
+      while (chunks.length > max) chunks.shift();
+    };
+    rec.start(1000); running = true;
+    try { wake = await navigator.wakeLock.request('screen'); } catch(e){}
+    $('go').textContent = 'Detener';
+    if (!recognizer) { try { await loadModel(); } catch(e){ st.textContent = 'No cargó el detector; usa “Guardar ahora”.'; } }
+    loop();
+  }catch(e){ st.textContent = 'Error de cámara: ' + e.message; }
+}
+function stop(){
+  running = false;
+  try{ rec.stop(); }catch(e){}
+  v.srcObject?.getTracks().forEach(t => t.stop());
+  try{ wake?.release(); }catch(e){}
+  header = null; chunks = [];
+  $('go').textContent = 'Iniciar'; st.textContent = 'Detenido.';
+}
+function loop(){
+  if (!running) return;
+  if (recognizer && v.readyState >= 2) {
+    try{
+      const g = recognizer.recognizeForVideo(v, performance.now()).gestures?.[0]?.[0];
+      hits = (g && g.categoryName === 'Open_Palm' && g.score > 0.7) ? hits + 1 : 0;
+      if (hits >= NEED && Date.now() - lastSave > COOLDOWN) { hits = 0; save('gesto'); }
+    }catch(e){}
+  }
+  st.innerHTML = '<span class="rec">● Grabando</span> · buffer ' + chunks.length + ' s · mano abierta, botón o voz = guardar';
+  setTimeout(loop, 120);
+}
+
+async function save(why){
+  if (!header || !chunks.length) return;
+  lastSave = Date.now(); flash();
+  const type = rec.mimeType || mime || 'video/webm';
+  const blob = new Blob([header, ...chunks], {type});
+  const o = {blob, type, why, ts: Date.now()};
+  o.id = await dbAdd(o);
+  addCard(o, true);
+}
+
+// ---------- lista de clips ----------
+const ext = t => t.includes('mp4') ? 'mp4' : 'webm';
+function addCard(o, top){
+  const url = URL.createObjectURL(o.blob), name = (o.merged ? 'partido-unido-' : 'jugada-') + o.id + '.' + ext(o.type);
+  const d = document.createElement('div'); d.className = 'clip'; d.dataset.id = o.id;
+  d.innerHTML = '<div>' + (o.merged ? '🎬' : '✅') + ' ' + name + ' · ' + o.why + ' · ' + new Date(o.ts).toLocaleTimeString() + '</div><video controls playsinline src="' + url + '"></video><div class="row"><button class="sec">Guardar / compartir</button><button class="del">🗑</button></div>';
+  const [b1, b2] = d.querySelectorAll('button');
+  b1.onclick = async () => {
+    const f = new File([o.blob], name, {type:o.type});
+    if (navigator.canShare?.({files:[f]})) { try{ await navigator.share({files:[f]}); }catch(e){} }
+    else { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
+  };
+  b2.onclick = async () => { if (confirm('¿Borrar este clip?')) { await dbDel(o.id); d.remove(); } };
+  top ? $('clips').prepend(d) : $('clips').append(d);
+}
+
+// ---------- unir todos (re-codifica en tiempo real) ----------
+async function mergeAll(){
+  const all = (await dbAll()).filter(c => !c.merged).sort((a,b) => a.ts - b.ts);
+  if (all.length < 2) { st.textContent = 'Necesitas al menos 2 clips para unir.'; return; }
+  const cv = $('cv'), cx = cv.getContext('2d');
+  const ac = new AudioContext(), dest = ac.createMediaStreamDestination();
+  const out = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const m = pickMime(), r = new MediaRecorder(out, m ? {mimeType:m} : undefined), parts = [];
+  r.ondataavailable = e => e.data.size && parts.push(e.data);
+  r.start(1000);
+  $('merge').disabled = true;
+  for (let i = 0; i < all.length; i++){
+    st.textContent = 'Uniendo ' + (i+1) + ' de ' + all.length + '… (dura lo mismo que los clips, no cierres la app)';
+    const el = document.createElement('video'); el.playsInline = true; el.src = URL.createObjectURL(all[i].blob);
+    ac.createMediaElementSource(el).connect(dest);
+    await new Promise(res => { el.onloadedmetadata = res; el.load(); });
+    await el.play();
+    await new Promise(res => {
+      const draw = () => {
+        if (el.ended || el.paused && el.currentTime > 0) return res();
+        const s = Math.min(cv.width / el.videoWidth, cv.height / el.videoHeight), w = el.videoWidth * s, h = el.videoHeight * s;
+        cx.fillStyle = '#000'; cx.fillRect(0,0,cv.width,cv.height);
+        cx.drawImage(el, (cv.width-w)/2, (cv.height-h)/2, w, h);
+        cx.fillStyle = 'rgba(0,0,0,.55)'; cx.fillRect(16, 16, 230, 44);
+        cx.fillStyle = '#fff'; cx.font = 'bold 28px sans-serif'; cx.fillText('Jugada ' + (i+1) + '/' + all.length, 28, 48);
+        requestAnimationFrame(draw);
+      };
+      el.onended = res; draw();
+    });
+  }
+  await new Promise(res => { r.onstop = res; r.stop(); });
+  ac.close();
+  const type = r.mimeType || m || 'video/webm';
+  const o = {blob:new Blob(parts, {type}), type, why:all.length + ' jugadas unidas', ts:Date.now(), merged:true};
+  o.id = await dbAdd(o); addCard(o, true);
+  $('merge').disabled = false; st.textContent = 'Listo: video unido creado.';
+}
+
+// ---------- botón Bluetooth (cualquier tecla) ----------
+document.addEventListener('keydown', e => {
+  if (!running || e.repeat || e.target.tagName === 'SELECT' || ['Shift','Control','Alt','Meta'].includes(e.key)) return;
+  e.preventDefault();
+  if (Date.now() - lastSave > COOLDOWN) save('botón');
+});
+
+// ---------- comando de voz: di "guardar" ----------
+let vozOn = false, sr;
+function voz(on){
+  vozOn = on; $('voz').textContent = on ? '🎙 Voz: encendida' : '🎙 Voz: apagada';
+  if (!on) { try{ sr?.stop(); }catch(e){} return; }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { st.textContent = 'Este navegador no soporta comandos de voz.'; return voz(false); }
+  sr = new SR(); sr.lang = 'es-ES'; sr.continuous = true; sr.interimResults = true;
+  sr.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (/guard(a|ar|e|o)\b/i.test(e.results[i][0].transcript) && running && Date.now() - lastSave > COOLDOWN) {
+        save('voz'); try{ sr.abort(); }catch(_){} return;
+      }
+    }
+  };
+  sr.onend = () => { if (vozOn) setTimeout(() => { try{ sr.start(); }catch(e){} }, 300); };
+  sr.onerror = e => { if (e.error === 'not-allowed') { st.textContent = 'Permiso de micrófono/voz denegado.'; voz(false); } };
+  try{ sr.start(); }catch(e){}
+}
+$('voz').onclick = () => voz(!vozOn);
+
+$('go').onclick = () => running ? stop() : start();
+$('man').onclick = () => save('manual');
+$('merge').onclick = () => mergeAll().catch(e => { $('merge').disabled = false; st.textContent = 'Error al unir: ' + e.message; });
+(await dbAll()).sort((a,b) => b.ts - a.ts).forEach(o => addCard(o, false));
+</script>
+</body>
+</html>
