@@ -4,76 +4,198 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0A0E14">
 <title>Replay</title>
 <style>
-:root{--bg:#0e1116;--fg:#f2f4f8;--card:#1a1f27;--ac:#22c55e;--bad:#ef4444}
-@media (prefers-color-scheme: light){:root{--bg:#f4f6f9;--fg:#111827;--card:#fff}}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,sans-serif}
-body{padding:env(safe-area-inset-top,0) 12px env(safe-area-inset-bottom,0)}
-h1{font-size:18px;margin:12px 0}
-video{width:100%;border-radius:12px;background:#000;object-fit:contain;max-height:45vh}
-#v{aspect-ratio:16/9}
-.row{display:flex;gap:8px;margin:8px 0;align-items:center}
-button,select{flex:1;padding:12px;border:0;border-radius:12px;font-size:15px;font-weight:600;background:var(--ac);color:#fff;min-width:0}
-button.sec,select{background:var(--card);color:var(--fg)}
-button.del{flex:0 0 auto;background:var(--bad)}
-input[type=range]{flex:1}
-.small{font-size:13px;opacity:.85;margin:4px 0}
-.rec{color:var(--bad)}
-.clip{background:var(--card);border-radius:12px;padding:10px;margin:10px 0}
-.clip video{max-height:30vh}
+:root{--bg:#0A0E14;--s1:#131925;--s2:#1B2332;--line:#263045;--fg:#F3F6FB;--muted:#8D99AE;--ac:#C8F135;--acfg:#11160A;--rec:#FF4D5E;--r:18px}
+@media (prefers-color-scheme: light){:root{--bg:#F3F5F9;--s1:#fff;--s2:#EEF1F6;--line:#DDE2EB;--fg:#0E1420;--muted:#5B6679;--ac:#6FA800;--acfg:#fff;--rec:#E5384A}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+.app{max-width:1000px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px calc(env(safe-area-inset-bottom,0px) + 28px)}
+header{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 12px}
+.logo{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;letter-spacing:-.02em}
+.logo i{width:30px;height:30px;border-radius:10px;background:var(--ac);display:grid;place-items:center;color:var(--acfg);font-style:normal;font-size:17px}
+.sub{font-size:12.5px;color:var(--muted);font-weight:500}
+.layout{display:grid;gap:14px}
+@media (min-width:720px){.layout{grid-template-columns:1.25fr 1fr;align-items:start}}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.card h3,.lbl{margin:0 0 8px;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+/* escenario */
+.stage{position:relative;width:100%;aspect-ratio:16/9;margin:0 auto;border-radius:20px;overflow:hidden;background:var(--s2);border:1px solid var(--line)}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;border-radius:0;max-height:none}
+.ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);padding:14px}
+.ph b{display:block;color:var(--fg);font-size:16px;margin-top:8px}
+.ph svg{width:42px;height:42px;opacity:.7}
+.ov{position:absolute;left:10px;right:10px;display:flex;gap:8px;align-items:center;pointer-events:none}
+.ov.top{top:10px;justify-content:space-between}.ov.bot{bottom:10px}
+.pill{background:rgba(0,0,0,.58);color:#fff;font-size:12.5px;font-weight:700;padding:6px 10px;border-radius:99px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.pill.rec::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--rec);margin-right:6px;animation:bl 1.2s infinite}
+@keyframes bl{50%{opacity:.25}}
+.bar{flex:1;height:6px;border-radius:9px;background:rgba(255,255,255,.28);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .25s}
+.bt{font-size:12px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.toast{position:absolute;left:50%;top:44px;transform:translate(-50%,-10px);background:var(--ac);color:var(--acfg);font-weight:800;font-size:14px;padding:9px 16px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.msg{margin-top:10px;font-size:13.5px;padding:10px 12px;border-radius:12px;background:var(--s2);color:var(--fg);border:1px solid var(--line)}
+/* botones */
+.btn{appearance:none;border:0;font:inherit;cursor:pointer;border-radius:16px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .08s,opacity .2s;color:var(--fg);background:var(--s2)}
+.btn:active{transform:scale(.97)}.btn:disabled{opacity:.4}
+.btn.xl{min-height:58px;font-size:17px;width:100%}
+.btn.primary{background:var(--ac);color:var(--acfg)}
+.btn.danger{background:transparent;border:2px solid var(--rec);color:var(--rec)}
+.btn.sm{min-height:40px;padding:0 14px;font-size:14px}
+.btn.line{background:transparent;border:1.5px solid var(--line)}
+.actions{margin-top:12px}.runrow{display:flex;gap:10px}.runrow .primary{flex:2}.runrow .danger{flex:1}
+/* controles segmentados */
+.seg{display:flex;gap:4px;background:var(--s2);padding:4px;border-radius:14px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:11px;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:0 4px}
+.seg button.on{background:var(--ac);color:var(--acfg)}
+.hint{margin:9px 2px 0;font-size:13px;color:var(--muted);line-height:1.4}
+.toggle{width:100%;margin-top:12px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;min-height:50px;border-radius:14px;border:1px solid var(--line);background:var(--s2);color:var(--fg);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.sw{width:46px;height:28px;border-radius:99px;background:var(--line);position:relative;transition:.2s}.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
+.toggle.on .sw{background:var(--ac)}.toggle.on .sw::after{left:21px}
+details.card summary{list-style:none;cursor:pointer;font-weight:800;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary::after{content:"⌄";color:var(--muted);transition:.2s}details[open].card summary::after{transform:rotate(180deg)}
+.group{margin-top:14px}
+.zoomrow{display:flex;align-items:center;gap:12px}.zoomrow input{flex:1;accent-color:var(--ac)}.zoomrow b{min-width:42px;text-align:right}
+.mono{font-variant-numeric:tabular-nums}
+.how{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.how li{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;line-height:1.4}
+.how span{flex:0 0 26px;height:26px;border-radius:50%;background:var(--ac);color:var(--acfg);font-weight:800;display:grid;place-items:center;font-size:13px}
+/* clips */
+.clips{margin-top:22px}
+.sechead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.sechead h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.count{display:inline-block;margin-left:6px;background:var(--s2);color:var(--muted);font-size:13px;padding:2px 9px;border-radius:99px;vertical-align:middle}
+.grid{display:grid;gap:12px}
+@media (min-width:720px){.grid{grid-template-columns:repeat(2,1fr)}}
+.clip{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.clipbox{display:flex;justify-content:center;background:transparent}
+.clipbox video{display:block;border-radius:12px;background:#000;max-width:100%}
+.cm{padding:10px 4px 2px}.cm b{font-size:16px}.cm div{font-size:12.5px;color:var(--muted);margin-top:3px}
+.ca{display:flex;gap:8px;margin-top:10px}.ca .btn:first-child{flex:1}
+.empty{text-align:center;color:var(--muted);padding:26px 14px;border:1.5px dashed var(--line);border-radius:var(--r);font-size:14px;line-height:1.5}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:99}
 #flash.on{opacity:1;transition:none}
 </style>
 </head>
 <body>
 <div id="flash"></div>
-<h1>Replay 🎾</h1>
-<video id="v" playsinline muted autoplay></video>
-<div id="st" class="small">Listo. Toca “Iniciar”.</div>
-<div id="det" class="small">Detector: cargando…</div>
-<div id="info" class="small"></div>
-<div class="row">
-  <button id="go">Iniciar</button>
-  <button id="man" class="sec">Guardar ahora</button>
+<div class="app">
+<header>
+  <div class="logo"><i>🎾</i>Replay</div>
+  <div class="sub">Tus mejores jugadas, al instante</div>
+</header>
+
+<div class="layout">
+  <section>
+    <div class="stage" id="stage">
+      <video id="v" playsinline muted autoplay hidden></video>
+      <div class="ph" id="ph"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="3"/></svg><b>Cámara apagada</b>Toca “Iniciar grabación”</div></div>
+      <div class="ov top"><span class="pill rec" id="recpill" hidden>REC</span><span class="pill" id="qpill" hidden></span></div>
+      <div class="ov bot" id="barrow" hidden><div class="bar"><i id="barfill"></i></div><span class="bt mono" id="bartxt"></span></div>
+      <div class="toast" id="toast"></div>
+    </div>
+    <div class="msg" id="msg" hidden></div>
+    <div class="actions">
+      <button class="btn primary xl" id="go">● Iniciar grabación</button>
+      <div class="runrow" id="runrow" hidden>
+        <button class="btn primary xl" id="man">⭐ Guardar jugada</button>
+        <button class="btn danger xl" id="stop">■ Detener</button>
+      </div>
+    </div>
+  </section>
+
+  <section style="display:grid;gap:14px">
+    <div class="card" id="howto">
+      <h3>Cómo funciona</h3>
+      <ol class="how">
+        <li><span>1</span>Pon el teléfono fijo, en horizontal, y toca <b>Iniciar grabación</b>.</li>
+        <li><span>2</span>Juega normal. La app graba sin parar, pero solo guarda lo último.</li>
+        <li><span>3</span>Tras una buena jugada, márcala (gesto, voz o botón) y se guardan los últimos segundos.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h3>Cómo marcar una jugada</h3>
+      <div class="seg" data-key="mode"><button data-v="0">✋ Mano</button><button data-v="1">🙌 Brazos</button><button data-v="2">Ambos</button></div>
+      <p class="hint" id="hint"></p>
+      <button class="toggle" id="voz"><span>🎙 Decir “guardar”</span><i class="sw"></i></button>
+      <p class="hint">🔘 Un botón Bluetooth también guarda la jugada.</p>
+      <p class="hint mono" id="det"></p>
+    </div>
+
+    <details class="card" id="settings">
+      <summary>⚙️ Ajustes de cámara</summary>
+      <div class="group"><div class="lbl">Duración de cada jugada</div>
+        <div class="seg" data-key="dur"><button data-v="15">15 s</button><button data-v="30">30 s</button><button data-v="45">45 s</button><button data-v="60">60 s</button></div></div>
+      <div class="group"><div class="lbl">Cámara</div>
+        <div class="seg" data-key="cam"><button data-v="ultra">0.5× Amplia</button><button data-v="environment">1× Normal</button><button data-v="user">Frontal</button></div></div>
+      <div class="group"><div class="lbl">Calidad</div>
+        <div class="seg" data-key="res"><button data-v="1280x720">720p</button><button data-v="1920x1080">1080p</button><button data-v="3840x2160">4K</button></div>
+        <p class="hint">Recomendado: 1080p y 30 fps. 4K calienta el teléfono.</p></div>
+      <div class="group"><div class="lbl">Fluidez</div>
+        <div class="seg" data-key="fps"><button data-v="24">24 fps</button><button data-v="30">30 fps</button><button data-v="60">60 fps</button></div></div>
+      <div class="group" id="zrow" hidden><div class="lbl">Zoom</div>
+        <div class="zoomrow"><input type="range" id="zoom" min="1" max="2" step="0.1" value="1"><b class="mono" id="zval">1x</b></div></div>
+      <p class="hint" id="info"></p>
+    </details>
+  </section>
 </div>
-<div class="row"><button id="mode" class="sec">Gesto: ✋ Mano abierta</button></div>
-<div class="row">
-  <select id="dur"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="45">45 s</option><option value="60">60 s</option></select>
-  <select id="cam"><option value="ultra" selected>Trasera 0.5×</option><option value="environment">Trasera normal</option><option value="user">Frontal</option></select>
+
+<section class="clips">
+  <div class="sechead"><h2>Jugadas guardadas<span class="count" id="cnt">0</span></h2><button class="btn line sm" id="merge" disabled>🎬 Unir todas</button></div>
+  <div class="grid" id="clips"></div>
+  <div class="empty" id="empty">Aún no hay jugadas.<br>Cuando marques una, aparecerá aquí.</div>
+</section>
 </div>
-<div class="row">
-  <select id="res"><option value="640x480">480p</option><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="3840x2160">4K</option></select>
-  <select id="fps"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select>
-</div>
-<div class="row" id="zrow" hidden><span>🔍 Zoom</span><input type="range" id="zoom" min="1" max="2" step="0.1" value="1"><span id="zval">1x</span></div>
-<div class="row">
-  <button id="voz" class="sec">🎙 Voz: apagada</button>
-  <button id="merge" class="sec">Unir todos</button>
-</div>
-<div id="clips"></div>
 <canvas id="cv" width="1280" height="720" hidden></canvas>
 
 <script type="module">
 const $ = id => document.getElementById(id);
-const v = $('v'), st = $('st');
+const v = $('v');
 const COOLDOWN = 3000, NEED = 3, ARMS_HOLD = 800;
 const BITRATE = {480:2.5e6, 720:5e6, 1080:10e6, 2160:25e6};
-const MODES = [['mano','✋ Mano abierta'], ['brazos','🙌 Brazos arriba'], ['ambos','✋+🙌 Ambos']];
-let rec, recStart = 0, header = null, chunks = [], mime = '', gestRec, poseRec, detG = 'cargando…', detP = 'cargando…', seen = '';
-let lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1, mode = 0;
+const HINTS = ['Muestra la palma abierta cerca de la cámara (medio segundo).', 'Levanta ambos brazos por encima de la cabeza (≈1 s). Funciona a varios metros.', 'Cualquiera de los dos gestos guarda la jugada.'];
+const KIND = {mano:'✋ Mano abierta', brazos:'🙌 Brazos arriba', voz:'🎙 Voz', 'botón':'🔘 Botón', manual:'👆 Manual'};
+let cfg = {dur:'30', cam:'ultra', res:'1920x1080', fps:'30', mode:'0'};
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('rp3_cfg') || '{}')); } catch(e){}
+const persist = () => { try { localStorage.setItem('rp3_cfg', JSON.stringify(cfg)); } catch(e){} };
 
-// ---------- ajustes guardados ----------
-const KEYS = ['dur','cam','res','fps'];
-try {
-  KEYS.forEach(k => { const x = localStorage.getItem('rp2_' + k); if (x) $(k).value = x; });
-  mode = +(localStorage.getItem('rp2_mode') || 0);
-} catch(e){}
-const saveSettings = () => { try { KEYS.forEach(k => localStorage.setItem('rp2_' + k, $(k).value)); localStorage.setItem('rp2_mode', mode); } catch(e){} };
-const showMode = () => $('mode').textContent = 'Gesto: ' + MODES[mode][1] + ' (toca para cambiar)';
-showMode();
-$('mode').onclick = () => { mode = (mode + 1) % MODES.length; hits = 0; armsSince = 0; showMode(); saveSettings(); };
+let rec, recStart = 0, header = null, chunks = [], mime = '', gestRec, poseRec, detG = 'cargando…', detP = 'cargando…', seen = '';
+let lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1;
+const mode = () => +cfg.mode;
+
+// ---------- interfaz ----------
+function say(t){ const m = $('msg'); m.textContent = t || ''; m.hidden = !t; }
+let tt; function toast(t){ const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2200); }
+function fitBox(el, w, h, vh){ // ajusta el contenedor a la proporción real del video
+  const r = w / h;
+  el.style.aspectRatio = w + '/' + h; el.style.height = 'auto'; el.style.margin = '0 auto';
+  el.style.width = 'min(100%, calc(' + vh + 'vh * ' + r + '))';
+}
+function showDet(){
+  const m = mode(), p = [];
+  if (m !== 1) p.push('✋ ' + detG);
+  if (m !== 0) p.push('🙌 ' + detP);
+  $('det').textContent = 'Detector: ' + p.join(' · ') + (running && seen ? ' · ve: ' + seen : '');
+}
+function setUI(on){
+  $('go').hidden = on; $('runrow').hidden = !on; $('ph').hidden = on; v.hidden = !on;
+  $('recpill').hidden = !on; $('qpill').hidden = !on; $('barrow').hidden = !on; $('howto').hidden = on;
+}
+document.querySelectorAll('.seg[data-key]').forEach(g => {
+  const k = g.dataset.key, sync = () => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(cfg[k])));
+  g.onclick = e => { const b = e.target.closest('button'); if (!b) return; cfg[k] = b.dataset.v; sync(); persist(); onCfg(k); };
+  sync();
+});
+function onCfg(k){
+  if (k === 'mode') { hits = 0; armsSince = 0; $('hint').textContent = HINTS[mode()]; showDet(); }
+  if (['res','fps','cam'].includes(k) && running) { stopCam(); start(); }
+}
+$('hint').textContent = HINTS[mode()];
+document.addEventListener('click', e => { if (e.target.closest('button')) document.activeElement?.blur(); });
 
 // ---------- almacenamiento (IndexedDB) ----------
 const dbp = new Promise((res, rej) => {
@@ -104,12 +226,6 @@ async function flash(){
   const f = $('flash'); f.classList.add('on'); requestAnimationFrame(() => setTimeout(() => f.classList.remove('on'), 120));
   beep(); navigator.vibrate?.(200);
 }
-function showDet(){
-  const m = MODES[mode][0], parts = [];
-  if (m !== 'brazos') parts.push('✋ ' + (detG === 'listo' ? 'listo' : detG));
-  if (m !== 'mano') parts.push('🙌 ' + (detP === 'listo' ? 'listo' : detP));
-  $('det').textContent = 'Detector ' + parts.join(' · ') + (seen ? ' · ve: ' + seen : '');
-}
 
 // ---------- detectores (se cargan al abrir la página) ----------
 async function loadModels(){
@@ -138,11 +254,11 @@ loadModels();
 // ---------- cámara y grabación ----------
 const gUM = video => navigator.mediaDevices.getUserMedia({video, audio:true});
 async function openStream(W, H, fps){
-  const base = {width:{ideal:W}, height:{ideal:H}, frameRate:{ideal:fps}}, sel = $('cam').value;
+  const base = {width:{ideal:W}, height:{ideal:H}, frameRate:{ideal:fps}};
   ultra = false;
-  if (sel === 'user') return gUM({...base, facingMode:{ideal:'user'}});
+  if (cfg.cam === 'user') return gUM({...base, facingMode:{ideal:'user'}});
   let s = await gUM({...base, facingMode:{ideal:'environment'}});
-  if (sel === 'ultra') {
+  if (cfg.cam === 'ultra') {
     try{
       const d = (await navigator.mediaDevices.enumerateDevices()).find(x => x.kind === 'videoinput' && /ultra/i.test(x.label));
       if (d) { s.getTracks().forEach(t => t.stop()); s = await gUM({...base, deviceId:{exact:d.deviceId}}); ultra = true; }
@@ -152,14 +268,16 @@ async function openStream(W, H, fps){
 }
 async function start(){
   try{
-    saveSettings();
-    const [W, H] = $('res').value.split('x').map(Number), fps = +$('fps').value;
+    say('');
+    const [W, H] = cfg.res.split('x').map(Number), fps = +cfg.fps;
     const stream = await openStream(W, H, fps);
     track = stream.getVideoTracks()[0];
-    v.srcObject = stream; await v.play();
-    const s = track.getSettings();
-    if (s.width && s.height) v.style.aspectRatio = s.width + '/' + s.height; // el preview muestra exactamente lo que se graba
-    $('info').textContent = 'Cámara real: ' + s.width + '×' + s.height + (s.frameRate ? ' @ ' + Math.round(s.frameRate) + ' fps' : '') + (ultra ? ' · ultra gran angular' : '');
+    v.srcObject = stream; setUI(true); await v.play();
+    const s = track.getSettings(), vw = v.videoWidth || s.width, vh = v.videoHeight || s.height;
+    if (vw && vh) fitBox($('stage'), vw, vh, 52);
+    const tag = vw + '×' + vh + (s.frameRate ? ' · ' + Math.round(s.frameRate) + ' fps' : '');
+    $('qpill').textContent = tag;
+    $('info').textContent = 'Cámara real: ' + tag + (ultra ? ' · lente ultra gran angular' : '');
     await setupZoom();
     mime = pickMime(); header = null; chunks = [];
     const opts = {videoBitsPerSecond: BITRATE[H] || 5e6}; if (mime) opts.mimeType = mime;
@@ -167,17 +285,16 @@ async function start(){
     rec.ondataavailable = e => {
       if (!e.data.size) return;
       if (!header) { header = e.data; return; }
-      // el buffer se mide en TIEMPO real, no en número de trozos (Safari entrega trozos más seguido que cada 1 s)
+      // el buffer se mide en TIEMPO real, no en número de trozos
       const now = Date.now();
       chunks.push({b: e.data, t: now});
-      const lim = now - (+$('dur').value + 1) * 1000;
+      const lim = now - (+cfg.dur + 1) * 1000;
       while (chunks.length > 1 && chunks[0].t < lim) chunks.shift();
     };
     rec.start(1000); running = true; recStart = Date.now();
     try { wake = await navigator.wakeLock.request('screen'); } catch(e){}
-    $('go').textContent = 'Detener';
     loop();
-  }catch(e){ st.textContent = 'Error de cámara: ' + e.message; }
+  }catch(e){ stopCam(); setUI(false); say('No se pudo abrir la cámara: ' + e.message); }
 }
 function stopCam(){
   running = false;
@@ -187,24 +304,22 @@ function stopCam(){
   header = null; chunks = [];
   $('zrow').hidden = true;
 }
-function stop(){ stopCam(); $('go').textContent = 'Iniciar'; st.textContent = 'Detenido.'; }
-['res','fps','cam'].forEach(id => $(id).onchange = () => { saveSettings(); if (running) { stopCam(); start(); } });
-$('dur').onchange = saveSettings;
+function stop(){ stopCam(); setUI(false); $('stage').style.cssText = ''; say(''); }
 
 // ---------- zoom (por defecto 0.5×) ----------
 async function setupZoom(){
   const c = track.getCapabilities?.() || {};
   if (!c.zoom) { $('zrow').hidden = true; $('info').textContent += ' · zoom no disponible'; return; }
-  zfactor = ultra ? 0.5 : 1;                       // en la lente ultra gran angular, zoom 1 equivale a 0.5×
+  zfactor = ultra ? 0.5 : 1;
   const target = Math.max(c.zoom.min, 0.5 / zfactor);
   const z = $('zoom'); z.min = c.zoom.min; z.max = c.zoom.max; z.step = c.zoom.step || 0.1;
   try{ await track.applyConstraints({advanced:[{zoom:target}]}); }catch(e){}
-  z.value = track.getSettings().zoom || target; $('zval').textContent = (z.value * zfactor).toFixed(1) + 'x';
+  z.value = track.getSettings().zoom || target; $('zval').textContent = (z.value * zfactor).toFixed(1) + '×';
   $('zrow').hidden = false;
-  if ($('cam').value === 'ultra' && !ultra) $('info').textContent += ' · no encontré la lente ultra gran angular; zoom mínimo ' + (c.zoom.min).toFixed(1) + 'x';
+  if (cfg.cam === 'ultra' && !ultra) $('info').textContent += ' · no encontré la lente ultra gran angular; zoom mínimo ' + c.zoom.min.toFixed(1) + '×';
 }
 $('zoom').oninput = async e => {
-  const val = +e.target.value; $('zval').textContent = (val * zfactor).toFixed(1) + 'x';
+  const val = +e.target.value; $('zval').textContent = (val * zfactor).toFixed(1) + '×';
   try{ await track.applyConstraints({advanced:[{zoom:val}]}); }catch(err){}
 };
 
@@ -219,7 +334,7 @@ function palmOpen(){
 function armsUp(){
   if (!poseRec) return false;
   const people = poseRec.detectForVideo(v, performance.now()).landmarks || [];
-  const ok = people.some(p => { const n = p[0], l = p[15], r = p[16];   // nariz y muñecas
+  const ok = people.some(p => { const n = p[0], l = p[15], r = p[16];
     return n && l && r && (l.visibility ?? 1) > .5 && (r.visibility ?? 1) > .5 && l.y < n.y && r.y < n.y; });
   seen = people.length + ' persona(s)' + (ok ? ' · brazos arriba' : '');
   armsSince = ok ? (armsSince || Date.now()) : 0;
@@ -229,48 +344,71 @@ function loop(){
   if (!running) return;
   if (v.readyState >= 2 && v.videoWidth) {
     try{
-      const m = MODES[mode][0];
-      const a = m !== 'brazos' ? palmOpen() : false, b = m !== 'mano' ? armsUp() : false;
+      const m = mode();
+      const a = m !== 1 ? palmOpen() : false, b = m !== 0 ? armsUp() : false;
       if ((a || b) && Date.now() - lastSave > COOLDOWN) { hits = 0; armsSince = 0; save(a ? 'mano' : 'brazos'); }
     }catch(e){ seen = 'error ' + e.message; }
   }
   showDet();
-  st.innerHTML = '<span class="rec">● Grabando</span> · buffer ' + Math.round(Math.min(+$('dur').value, (Date.now() - recStart) / 1000)) + ' s';
+  const secs = Math.min(+cfg.dur, (Date.now() - recStart) / 1000);
+  $('barfill').style.width = (secs / +cfg.dur * 100) + '%';
+  $('bartxt').textContent = Math.round(secs) + ' / ' + cfg.dur + ' s';
   setTimeout(loop, 100);
 }
 
-async function save(why){
-  if (!header || !chunks.length) return;
+async function save(kind){
+  if (!running || !header || !chunks.length) return;
   lastSave = Date.now(); flash();
   const type = rec.mimeType || mime || 'video/webm';
   const blob = new Blob([header, ...chunks.map(c => c.b)], {type});
-  const secs = Math.round(Math.min(+$('dur').value, (Date.now() - recStart) / 1000));
-  const o = {blob, type, why: why + ' · ~' + secs + ' s', ts: Date.now()};
+  const secs = Math.round(Math.min(+cfg.dur, (Date.now() - recStart) / 1000));
+  const o = {blob, type, kind, secs, w:v.videoWidth, h:v.videoHeight, ts: Date.now()};
   o.id = await dbAdd(o);
-  addCard(o, true);
+  addCard(o, true); toast('✓ Jugada guardada · ' + secs + ' s');
 }
 
-// ---------- lista de clips ----------
+// ---------- lista de clips (cada uno se muestra con su orientación real) ----------
 const ext = t => t.includes('mp4') ? 'mp4' : 'webm';
+function refreshList(){
+  const items = [...$('clips').children];
+  $('cnt').textContent = items.length; $('empty').hidden = items.length > 0;
+  $('merge').disabled = items.filter(c => !c.dataset.merged).length < 2;
+}
 function addCard(o, top){
   const url = URL.createObjectURL(o.blob), name = (o.merged ? 'partido-unido-' : 'jugada-') + o.id + '.' + ext(o.type);
-  const d = document.createElement('div'); d.className = 'clip'; d.dataset.id = o.id;
-  d.innerHTML = '<div>' + (o.merged ? '🎬' : '✅') + ' ' + name + ' · ' + o.why + ' · ' + new Date(o.ts).toLocaleTimeString() + '</div><video controls playsinline src="' + url + '"></video><div class="row"><button class="sec">Guardar / compartir</button><button class="del">🗑</button></div>';
-  const [b1, b2] = d.querySelectorAll('button');
+  const d = document.createElement('article'); d.className = 'clip'; if (o.merged) d.dataset.merged = '1';
+  const box = document.createElement('div'); box.className = 'clipbox';
+  const vid = document.createElement('video'); vid.controls = true; vid.playsInline = true; vid.preload = 'metadata'; vid.src = url;
+  const fit = (w, h) => fitBox(vid, w, h, 60);
+  if (o.w && o.h) fit(o.w, o.h);
+  vid.addEventListener('loadedmetadata', () => { if (vid.videoWidth) fit(vid.videoWidth, vid.videoHeight); });
+  box.appendChild(vid); d.appendChild(box);
+  const w = o.w, h = o.h, orient = w && h ? (h > w ? 'Vertical' : 'Horizontal') + ' ' + w + '×' + h : '';
+  const meta = o.kind ? [KIND[o.kind] || o.kind, '~' + o.secs + ' s'] : [o.why || ''];
+  meta.push(orient, new Date(o.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}));
+  const info = document.createElement('div'); info.className = 'cm';
+  info.innerHTML = '<b>' + (o.merged ? '🎬 Partido completo' : 'Jugada ' + o.id) + '</b><div>' + meta.filter(Boolean).join(' · ') + '</div>';
+  d.appendChild(info);
+  const act = document.createElement('div'); act.className = 'ca';
+  act.innerHTML = '<button class="btn primary sm">⬇ Guardar en el teléfono</button><button class="btn line sm" aria-label="Borrar">🗑</button>';
+  const [b1, b2] = act.querySelectorAll('button');
   b1.onclick = async () => {
     const f = new File([o.blob], name, {type:o.type});
     if (navigator.canShare?.({files:[f]})) { try{ await navigator.share({files:[f]}); }catch(e){} }
     else { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
   };
-  b2.onclick = async () => { if (confirm('¿Borrar este clip?')) { await dbDel(o.id); d.remove(); } };
+  b2.onclick = async () => { if (confirm('¿Borrar esta jugada?')) { await dbDel(o.id); d.remove(); refreshList(); } };
+  d.appendChild(act);
   top ? $('clips').prepend(d) : $('clips').append(d);
+  refreshList();
 }
 
-// ---------- unir todos (re-codifica en tiempo real) ----------
+// ---------- unir todas (re-codifica en tiempo real, respeta la orientación del primer clip) ----------
 async function mergeAll(){
   const all = (await dbAll()).filter(c => !c.merged).sort((a,b) => a.ts - b.ts);
-  if (all.length < 2) { st.textContent = 'Necesitas al menos 2 clips para unir.'; return; }
-  const cv = $('cv'), cx = cv.getContext('2d');
+  if (all.length < 2) { say('Necesitas al menos 2 jugadas para unir.'); return; }
+  const cv = $('cv'), cx = cv.getContext('2d'), portrait = all[0].w && all[0].h && all[0].h > all[0].w;
+  cv.width = portrait ? 720 : 1280; cv.height = portrait ? 1280 : 720;
   const ac = new AudioContext(), dest = ac.createMediaStreamDestination();
   const out = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
   const m = pickMime(), r = new MediaRecorder(out, m ? {mimeType:m} : undefined), parts = [];
@@ -278,7 +416,7 @@ async function mergeAll(){
   r.start(1000);
   $('merge').disabled = true;
   for (let i = 0; i < all.length; i++){
-    st.textContent = 'Uniendo ' + (i+1) + ' de ' + all.length + '… (dura lo mismo que los clips, no cierres la app)';
+    say('Uniendo jugada ' + (i+1) + ' de ' + all.length + '… dura lo mismo que los clips, no cierres la app.');
     const el = document.createElement('video'); el.playsInline = true; el.src = URL.createObjectURL(all[i].blob);
     ac.createMediaElementSource(el).connect(dest);
     await new Promise(res => { el.onloadedmetadata = res; el.load(); });
@@ -299,14 +437,14 @@ async function mergeAll(){
   await new Promise(res => { r.onstop = res; r.stop(); });
   ac.close();
   const type = r.mimeType || m || 'video/webm';
-  const o = {blob:new Blob(parts, {type}), type, why:all.length + ' jugadas unidas', ts:Date.now(), merged:true};
+  const o = {blob:new Blob(parts, {type}), type, why:all.length + ' jugadas unidas', ts:Date.now(), merged:true, w:cv.width, h:cv.height};
   o.id = await dbAdd(o); addCard(o, true);
-  $('merge').disabled = false; st.textContent = 'Listo: video unido creado.';
+  say(''); toast('✓ Video unido creado');
 }
 
 // ---------- botón Bluetooth (cualquier tecla) ----------
 document.addEventListener('keydown', e => {
-  if (!running || e.repeat || ['SELECT','INPUT'].includes(e.target.tagName) || ['Shift','Control','Alt','Meta'].includes(e.key)) return;
+  if (!running || e.repeat || e.target.tagName === 'INPUT' || ['Shift','Control','Alt','Meta'].includes(e.key)) return;
   e.preventDefault();
   if (Date.now() - lastSave > COOLDOWN) save('botón');
 });
@@ -314,10 +452,10 @@ document.addEventListener('keydown', e => {
 // ---------- comando de voz: di "guardar" ----------
 let vozOn = false, sr;
 function voz(on){
-  vozOn = on; $('voz').textContent = on ? '🎙 Voz: encendida' : '🎙 Voz: apagada';
+  vozOn = on; $('voz').classList.toggle('on', on);
   if (!on) { try{ sr?.stop(); }catch(e){} return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { st.textContent = 'Este navegador no soporta comandos de voz.'; return voz(false); }
+  if (!SR) { say('Este navegador no soporta comandos de voz.'); return voz(false); }
   sr = new SR(); sr.lang = 'es-ES'; sr.continuous = true; sr.interimResults = true;
   sr.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -327,15 +465,18 @@ function voz(on){
     }
   };
   sr.onend = () => { if (vozOn) setTimeout(() => { try{ sr.start(); }catch(e){} }, 300); };
-  sr.onerror = e => { if (e.error === 'not-allowed') { st.textContent = 'Permiso de micrófono/voz denegado.'; voz(false); } };
+  sr.onerror = e => { if (e.error === 'not-allowed') { say('Permiso de micrófono/voz denegado.'); voz(false); } };
   try{ sr.start(); }catch(e){}
 }
 $('voz').onclick = () => voz(!vozOn);
 
-$('go').onclick = () => running ? stop() : start();
+$('go').onclick = start;
+$('stop').onclick = stop;
 $('man').onclick = () => save('manual');
-$('merge').onclick = () => mergeAll().catch(e => { $('merge').disabled = false; st.textContent = 'Error al unir: ' + e.message; });
+$('merge').onclick = () => mergeAll().catch(e => { say('Error al unir: ' + e.message); refreshList(); });
+showDet();
 (await dbAll()).sort((a,b) => b.ts - a.ts).forEach(o => addCard(o, false));
+refreshList();
 </script>
 </body>
 </html>
