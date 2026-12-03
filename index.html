@@ -56,7 +56,8 @@ header{display:flex;align-items:center;justify-content:space-between;padding:6px
 .toggle.on .sw{background:var(--ac)}.toggle.on .sw::after{left:21px}
 details.card summary{list-style:none;cursor:pointer;font-weight:800;font-size:16px;display:flex;justify-content:space-between;align-items:center}
 details.card summary::-webkit-details-marker{display:none}
-details.card summary::after{content:"⌄";color:var(--muted);transition:.2s}details[open].card summary::after{transform:rotate(180deg)}
+details.card summary::after{content:"Expandir ⌄";font-size:13px;font-weight:700;color:var(--muted);background:var(--s2);padding:6px 12px;border-radius:99px}
+details[open].card summary::after{content:"Contraer ⌃";color:var(--acfg);background:var(--ac)}
 .group{margin-top:14px}
 .zoomrow{display:flex;align-items:center;gap:12px}.zoomrow input{flex:1;accent-color:var(--ac)}.zoomrow b{min-width:42px;text-align:right}
 .mono{font-variant-numeric:tabular-nums}
@@ -76,16 +77,26 @@ details.card summary::after{content:"⌄";color:var(--muted);transition:.2s}deta
 .cm{padding:10px 4px 2px}.cm b{font-size:16px}.cm div{font-size:12.5px;color:var(--muted);margin-top:3px}
 .ca{display:flex;gap:8px;margin-top:10px}.ca .btn:first-child{flex:1}
 .empty{text-align:center;color:var(--muted);padding:26px 14px;border:1.5px dashed var(--line);border-radius:var(--r);font-size:14px;line-height:1.5}
-#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:99}
+#carrete{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.cwrap{max-width:1000px;margin:0 auto;padding:0 14px calc(env(safe-area-inset-bottom,0px) + 28px)}
+.cbar{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 0 12px}
+.cbar h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.day{margin:20px 2px 10px;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:capitalize;color:var(--muted)}
+.hbtn{flex:0 0 auto}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s;z-index:101}
+#black{position:fixed;inset:0;background:#000;z-index:100;display:flex;align-items:flex-end;justify-content:center;padding:0 20px calc(env(safe-area-inset-bottom,0px) + 44px)}
+#blacktxt{color:#555;font-size:13px;text-align:center}
+.toggle:disabled{opacity:.45}
 #flash.on{opacity:1;transition:none}
 </style>
 </head>
 <body>
 <div id="flash"></div>
+<div id="black" hidden><div id="blacktxt"></div></div>
 <div class="app">
 <header>
-  <div class="logo"><i>🎾</i>Replay</div>
-  <div class="sub">Tus mejores jugadas, al instante</div>
+  <div><div class="logo"><i>🎾</i>Replay</div><div class="sub">Tus mejores jugadas, al instante</div></div>
+  <button class="btn line sm hbtn" id="opencar">🎞 Carrete <span class="count" id="cnt">0</span></button>
 </header>
 
 <div class="layout">
@@ -104,6 +115,7 @@ details.card summary::after{content:"⌄";color:var(--muted);transition:.2s}deta
         <button class="btn primary xl" id="man">⭐ Guardar jugada</button>
         <button class="btn danger xl" id="stop">■ Detener</button>
       </div>
+      <button class="btn line sm" id="dark" hidden style="width:100%;margin-top:10px">🌑 Pantalla negra (ahorra batería)</button>
     </div>
   </section>
 
@@ -121,9 +133,15 @@ details.card summary::after{content:"⌄";color:var(--muted);transition:.2s}deta
       <h3>Cómo marcar una jugada</h3>
       <div class="seg" data-key="mode"><button data-v="0">✋ Mano</button><button data-v="1">🙌 Brazos</button><button data-v="2">Ambos</button></div>
       <p class="hint" id="hint"></p>
-      <button class="toggle" id="voz"><span>🎙 Decir “guardar”</span><i class="sw"></i></button>
+      <button class="toggle" id="voz"><span id="voztxt">🎙 Decir “guardar”</span><i class="sw"></i></button>
       <p class="hint">🔘 Un botón Bluetooth también guarda la jugada.</p>
       <p class="hint mono" id="det"></p>
+    </div>
+
+    <div class="card">
+      <h3>Batería</h3>
+      <button class="toggle" id="eco" style="margin-top:0"><span>🔋 Modo ahorro</span><i class="sw"></i></button>
+      <p class="hint">Oscurece la pantalla sola a los 10 s, revisa los gestos 3 veces por segundo (en vez de 10) y apaga el reconocimiento de voz para guardar clips. No cambia la resolución ni los fps. Toca la pantalla para volver.</p>
     </div>
 
     <details class="card" id="settings">
@@ -132,6 +150,9 @@ details.card summary::after{content:"⌄";color:var(--muted);transition:.2s}deta
         <div class="seg" data-key="dur"><button data-v="15">15 s</button><button data-v="30">30 s</button><button data-v="45">45 s</button><button data-v="60">60 s</button></div></div>
       <div class="group"><div class="lbl">Cámara</div>
         <div class="seg" data-key="cam"><button data-v="ultra">0.5× Amplia</button><button data-v="environment">1× Normal</button><button data-v="user">Frontal</button></div></div>
+      <div class="group"><div class="lbl">Orientación del video</div>
+        <div class="seg" data-key="orient"><button data-v="h">▭ Horizontal</button><button data-v="v">▯ Vertical</button></div>
+        <p class="hint">Horizontal es lo ideal para ver toda la pista. Si eliges vertical, sostén el teléfono derecho.</p></div>
       <div class="group"><div class="lbl">Calidad</div>
         <div class="seg" data-key="res"><button data-v="1280x720">720p</button><button data-v="1920x1080">1080p</button><button data-v="3840x2160">4K</button></div>
         <p class="hint">Recomendado: 1080p y 30 fps. 4K calienta el teléfono.</p></div>
@@ -144,31 +165,34 @@ details.card summary::after{content:"⌄";color:var(--muted);transition:.2s}deta
   </section>
 </div>
 
-<section class="clips">
-  <div class="sechead"><h2>Jugadas guardadas<span class="count" id="cnt">0</span></h2><button class="btn line sm" id="merge" disabled>🎬 Unir todas</button></div>
-  <div class="grid" id="clips"></div>
-  <div class="empty" id="empty">Aún no hay jugadas.<br>Cuando marques una, aparecerá aquí.</div>
-</section>
 </div>
+<div id="carrete" hidden><div class="cwrap">
+  <div class="cbar"><button class="btn line sm" id="cback">← Volver</button><h2>Carrete<span class="count" id="cnt2">0</span></h2><button class="btn line sm" id="merge" disabled>🎬 Unir todas</button></div>
+  <div class="msg" id="cmsg" hidden style="margin:0 0 10px"></div>
+  <div id="clips"></div>
+  <div class="empty" id="empty">Aún no hay jugadas.<br>Cuando marques una, aparecerá aquí, agrupada por fecha.</div>
+</div></div>
 <canvas id="cv" width="1280" height="720" hidden></canvas>
 
 <script type="module">
 const $ = id => document.getElementById(id);
 const v = $('v');
-const COOLDOWN = 3000, NEED = 3, ARMS_HOLD = 800;
+const COOLDOWN = 3000, ARMS_HOLD = 800;
+const need = () => cfg.eco === '1' ? 2 : 3, detMs = () => cfg.eco === '1' ? 300 : 100;
 const BITRATE = {480:2.5e6, 720:5e6, 1080:10e6, 2160:25e6};
 const HINTS = ['Muestra la palma abierta cerca de la cámara (medio segundo).', 'Levanta ambos brazos por encima de la cabeza (≈1 s). Funciona a varios metros.', 'Cualquiera de los dos gestos guarda la jugada.'];
 const KIND = {mano:'✋ Mano abierta', brazos:'🙌 Brazos arriba', voz:'🎙 Voz', 'botón':'🔘 Botón', manual:'👆 Manual'};
-let cfg = {dur:'30', cam:'ultra', res:'1920x1080', fps:'30', mode:'0'};
+let cfg = {dur:'30', cam:'ultra', res:'1920x1080', fps:'30', mode:'0', orient:'h', eco:'0', prev:null};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('rp3_cfg') || '{}')); } catch(e){}
 const persist = () => { try { localStorage.setItem('rp3_cfg', JSON.stringify(cfg)); } catch(e){} };
+if (cfg.prev) { cfg.res = cfg.prev.res; cfg.fps = cfg.prev.fps; cfg.prev = null; persist(); } // versión anterior: devolver la calidad que tenías
 
 let rec, recStart = 0, header = null, chunks = [], mime = '', gestRec, poseRec, detG = 'cargando…', detP = 'cargando…', seen = '';
-let lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1;
+let lastTouch = Date.now(), blackMsg = '', lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1;
 const mode = () => +cfg.mode;
 
 // ---------- interfaz ----------
-function say(t){ const m = $('msg'); m.textContent = t || ''; m.hidden = !t; }
+function say(t){ for (const id of ['msg','cmsg']) { const m = $(id); m.textContent = t || ''; m.hidden = !t; } }
 let tt; function toast(t){ const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2200); }
 function fitBox(el, w, h, vh){ // ajusta el contenedor a la proporción real del video
   const r = w / h;
@@ -184,15 +208,17 @@ function showDet(){
 function setUI(on){
   $('go').hidden = on; $('runrow').hidden = !on; $('ph').hidden = on; v.hidden = !on;
   $('recpill').hidden = !on; $('qpill').hidden = !on; $('barrow').hidden = !on; $('howto').hidden = on;
+  $('dark').hidden = !on; if (!on) $('black').hidden = true;
 }
+const syncs = [];
 document.querySelectorAll('.seg[data-key]').forEach(g => {
   const k = g.dataset.key, sync = () => g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(cfg[k])));
   g.onclick = e => { const b = e.target.closest('button'); if (!b) return; cfg[k] = b.dataset.v; sync(); persist(); onCfg(k); };
-  sync();
+  syncs.push(sync); sync();
 });
 function onCfg(k){
   if (k === 'mode') { hits = 0; armsSince = 0; $('hint').textContent = HINTS[mode()]; showDet(); }
-  if (['res','fps','cam'].includes(k) && running) { stopCam(); start(); }
+  if (['res','fps','cam','orient'].includes(k) && running) { stopCam(); start(); }
 }
 $('hint').textContent = HINTS[mode()];
 document.addEventListener('click', e => { if (e.target.closest('button')) document.activeElement?.blur(); });
@@ -269,7 +295,8 @@ async function openStream(W, H, fps){
 async function start(){
   try{
     say('');
-    const [W, H] = cfg.res.split('x').map(Number), fps = +cfg.fps;
+    const [W0, H0] = cfg.res.split('x').map(Number), fps = +cfg.fps;
+    const [W, H] = cfg.orient === 'v' ? [H0, W0] : [W0, H0];   // vertical = ancho y alto intercambiados
     const stream = await openStream(W, H, fps);
     track = stream.getVideoTracks()[0];
     v.srcObject = stream; setUI(true); await v.play();
@@ -279,8 +306,9 @@ async function start(){
     $('qpill').textContent = tag;
     $('info').textContent = 'Cámara real: ' + tag + (ultra ? ' · lente ultra gran angular' : '');
     await setupZoom();
+    if (vw && vh && (vh > vw) !== (cfg.orient === 'v')) say('El teléfono está grabando en ' + (vh > vw ? 'vertical' : 'horizontal') + '. Para grabar en ' + (cfg.orient === 'v' ? 'vertical' : 'horizontal') + ', gira el teléfono y vuelve a tocar Iniciar.');
     mime = pickMime(); header = null; chunks = [];
-    const opts = {videoBitsPerSecond: BITRATE[H] || 5e6}; if (mime) opts.mimeType = mime;
+    const opts = {videoBitsPerSecond: BITRATE[H0] || 5e6}; if (mime) opts.mimeType = mime;
     rec = new MediaRecorder(stream, opts);
     rec.ondataavailable = e => {
       if (!e.data.size) return;
@@ -291,7 +319,7 @@ async function start(){
       const lim = now - (+cfg.dur + 1) * 1000;
       while (chunks.length > 1 && chunks[0].t < lim) chunks.shift();
     };
-    rec.start(1000); running = true; recStart = Date.now();
+    rec.start(1000); running = true; recStart = Date.now(); lastTouch = Date.now();
     try { wake = await navigator.wakeLock.request('screen'); } catch(e){}
     loop();
   }catch(e){ stopCam(); setUI(false); say('No se pudo abrir la cámara: ' + e.message); }
@@ -329,7 +357,7 @@ function palmOpen(){
   const g = gestRec.recognizeForVideo(v, performance.now()).gestures?.[0]?.[0];
   seen = g ? g.categoryName + ' ' + Math.round(g.score * 100) + '%' : 'nada';
   hits = (g && g.categoryName === 'Open_Palm' && g.score > 0.6) ? hits + 1 : 0;
-  return hits >= NEED;
+  return hits >= need();
 }
 function armsUp(){
   if (!poseRec) return false;
@@ -353,7 +381,9 @@ function loop(){
   const secs = Math.min(+cfg.dur, (Date.now() - recStart) / 1000);
   $('barfill').style.width = (secs / +cfg.dur * 100) + '%';
   $('bartxt').textContent = Math.round(secs) + ' / ' + cfg.dur + ' s';
-  setTimeout(loop, 100);
+  if (!$('black').hidden) $('blacktxt').textContent = (blackMsg || '● Grabando · ' + Math.round(secs) + ' / ' + cfg.dur + ' s') + ' · toca para volver';
+  else if (cfg.eco === '1' && Date.now() - lastTouch > 10000) showBlack();
+  setTimeout(loop, detMs());
 }
 
 async function save(kind){
@@ -364,26 +394,37 @@ async function save(kind){
   const secs = Math.round(Math.min(+cfg.dur, (Date.now() - recStart) / 1000));
   const o = {blob, type, kind, secs, w:v.videoWidth, h:v.videoHeight, ts: Date.now()};
   o.id = await dbAdd(o);
-  addCard(o, true); toast('✓ Jugada guardada · ' + secs + ' s');
+  clipsData.push(o); updateCounts(); if (!car.hidden) renderCarrete();
+  toast('✓ Guardada en el Carrete · ' + secs + ' s');
+  blackMsg = '✓ Jugada guardada'; setTimeout(() => blackMsg = '', 2500);
 }
 
 // ---------- lista de clips (cada uno se muestra con su orientación real) ----------
 const ext = t => t.includes('mp4') ? 'mp4' : 'webm';
-function refreshList(){
-  const items = [...$('clips').children];
-  $('cnt').textContent = items.length; $('empty').hidden = items.length > 0;
-  $('merge').disabled = items.filter(c => !c.dataset.merged).length < 2;
+// ---------- carrete (clips agrupados por fecha) ----------
+let clipsData = [], urls = [];
+const car = $('carrete');
+function updateCounts(){
+  $('cnt').textContent = clipsData.length; $('cnt2').textContent = clipsData.length;
+  $('merge').disabled = clipsData.filter(c => !c.merged).length < 2; $('empty').hidden = clipsData.length > 0;
 }
-function addCard(o, top){
-  const url = URL.createObjectURL(o.blob), name = (o.merged ? 'partido-unido-' : 'jugada-') + o.id + '.' + ext(o.type);
-  const d = document.createElement('article'); d.className = 'clip'; if (o.merged) d.dataset.merged = '1';
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+function dayLabel(t){
+  if (dayKey(t) === dayKey(Date.now())) return 'Hoy';
+  if (dayKey(t) === dayKey(Date.now() - 864e5)) return 'Ayer';
+  return new Date(t).toLocaleDateString('es', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+}
+function makeCard(o){
+  const url = URL.createObjectURL(o.blob); urls.push(url);
+  const name = (o.merged ? 'partido-unido-' : 'jugada-') + o.id + '.' + ext(o.type);
+  const d = document.createElement('article'); d.className = 'clip';
   const box = document.createElement('div'); box.className = 'clipbox';
   const vid = document.createElement('video'); vid.controls = true; vid.playsInline = true; vid.preload = 'metadata'; vid.src = url;
   const fit = (w, h) => fitBox(vid, w, h, 60);
   if (o.w && o.h) fit(o.w, o.h);
   vid.addEventListener('loadedmetadata', () => { if (vid.videoWidth) fit(vid.videoWidth, vid.videoHeight); });
   box.appendChild(vid); d.appendChild(box);
-  const w = o.w, h = o.h, orient = w && h ? (h > w ? 'Vertical' : 'Horizontal') + ' ' + w + '×' + h : '';
+  const orient = o.w && o.h ? (o.h > o.w ? 'Vertical' : 'Horizontal') + ' ' + o.w + '×' + o.h : '';
   const meta = o.kind ? [KIND[o.kind] || o.kind, '~' + o.secs + ' s'] : [o.why || ''];
   meta.push(orient, new Date(o.ts).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}));
   const info = document.createElement('div'); info.className = 'cm';
@@ -397,11 +438,32 @@ function addCard(o, top){
     if (navigator.canShare?.({files:[f]})) { try{ await navigator.share({files:[f]}); }catch(e){} }
     else { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
   };
-  b2.onclick = async () => { if (confirm('¿Borrar esta jugada?')) { await dbDel(o.id); d.remove(); refreshList(); } };
+  b2.onclick = async () => { if (confirm('¿Borrar esta jugada?')) { await dbDel(o.id); clipsData = clipsData.filter(c => c.id !== o.id); renderCarrete(); } };
   d.appendChild(act);
-  top ? $('clips').prepend(d) : $('clips').append(d);
-  refreshList();
+  return d;
 }
+function renderCarrete(){
+  const top = car.scrollTop;
+  urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+  const box = $('clips'); box.innerHTML = '';
+  const groups = new Map();
+  [...clipsData].sort((a, b) => b.ts - a.ts).forEach(o => { const k = dayKey(o.ts); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); });
+  groups.forEach(list => {
+    const sec = document.createElement('section');
+    const h = document.createElement('div'); h.className = 'day';
+    h.textContent = dayLabel(list[0].ts) + ' · ' + list.length + (list.length === 1 ? ' video' : ' videos');
+    const grid = document.createElement('div'); grid.className = 'grid';
+    list.forEach(o => grid.appendChild(makeCard(o)));
+    sec.append(h, grid); box.appendChild(sec);
+  });
+  updateCounts(); car.scrollTop = top;
+}
+function openCarrete(){ car.hidden = false; document.body.style.overflow = 'hidden'; renderCarrete(); car.scrollTop = 0; }
+function closeCarrete(){
+  car.hidden = true; document.body.style.overflow = ''; $('clips').innerHTML = '';
+  urls.forEach(u => URL.revokeObjectURL(u)); urls = [];
+}
+$('opencar').onclick = openCarrete; $('cback').onclick = closeCarrete;
 
 // ---------- unir todas (re-codifica en tiempo real, respeta la orientación del primer clip) ----------
 async function mergeAll(){
@@ -438,8 +500,8 @@ async function mergeAll(){
   ac.close();
   const type = r.mimeType || m || 'video/webm';
   const o = {blob:new Blob(parts, {type}), type, why:all.length + ' jugadas unidas', ts:Date.now(), merged:true, w:cv.width, h:cv.height};
-  o.id = await dbAdd(o); addCard(o, true);
-  say(''); toast('✓ Video unido creado');
+  o.id = await dbAdd(o); clipsData.push(o);
+  say(''); toast('✓ Video unido creado'); renderCarrete();
 }
 
 // ---------- botón Bluetooth (cualquier tecla) ----------
@@ -470,13 +532,31 @@ function voz(on){
 }
 $('voz').onclick = () => voz(!vozOn);
 
+// ---------- pantalla negra y modo ahorro ----------
+const showBlack = () => { if (running) $('black').hidden = false; };
+const hideBlack = () => { $('black').hidden = true; lastTouch = Date.now(); };
+$('dark').onclick = showBlack;
+$('black').addEventListener('click', hideBlack);
+document.addEventListener('pointerdown', () => { lastTouch = Date.now(); }, true);
+function applyEcoUI(){
+  const on = cfg.eco === '1';
+  $('eco').classList.toggle('on', on); $('voz').disabled = on;
+  $('voztxt').textContent = on ? '🎙 Reconocimiento de voz apagado (modo ahorro)' : '🎙 Decir “guardar”';
+}
+function setEco(on){
+  cfg.eco = on ? '1' : '0';
+  if (on && vozOn) voz(false);
+  applyEcoUI(); persist();
+}
+$('eco').onclick = () => setEco(cfg.eco !== '1');
+applyEcoUI();
+
 $('go').onclick = start;
 $('stop').onclick = stop;
 $('man').onclick = () => save('manual');
-$('merge').onclick = () => mergeAll().catch(e => { say('Error al unir: ' + e.message); refreshList(); });
+$('merge').onclick = () => mergeAll().catch(e => { say('Error al unir: ' + e.message); updateCounts(); });
 showDet();
-(await dbAll()).sort((a,b) => b.ts - a.ts).forEach(o => addCard(o, false));
-refreshList();
+clipsData = await dbAll(); updateCounts();
 </script>
 </body>
 </html>
