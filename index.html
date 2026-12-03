@@ -61,7 +61,7 @@ const v = $('v'), st = $('st');
 const COOLDOWN = 3000, NEED = 3, ARMS_HOLD = 800;
 const BITRATE = {480:2.5e6, 720:5e6, 1080:10e6, 2160:25e6};
 const MODES = [['mano','✋ Mano abierta'], ['brazos','🙌 Brazos arriba'], ['ambos','✋+🙌 Ambos']];
-let rec, header = null, chunks = [], mime = '', gestRec, poseRec, detG = 'cargando…', detP = 'cargando…', seen = '';
+let rec, recStart = 0, header = null, chunks = [], mime = '', gestRec, poseRec, detG = 'cargando…', detP = 'cargando…', seen = '';
 let lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1, mode = 0;
 
 // ---------- ajustes guardados ----------
@@ -167,11 +167,13 @@ async function start(){
     rec.ondataavailable = e => {
       if (!e.data.size) return;
       if (!header) { header = e.data; return; }
-      chunks.push(e.data);
-      const max = +$('dur').value;
-      while (chunks.length > max) chunks.shift();
+      // el buffer se mide en TIEMPO real, no en número de trozos (Safari entrega trozos más seguido que cada 1 s)
+      const now = Date.now();
+      chunks.push({b: e.data, t: now});
+      const lim = now - (+$('dur').value + 1) * 1000;
+      while (chunks.length > 1 && chunks[0].t < lim) chunks.shift();
     };
-    rec.start(1000); running = true;
+    rec.start(1000); running = true; recStart = Date.now();
     try { wake = await navigator.wakeLock.request('screen'); } catch(e){}
     $('go').textContent = 'Detener';
     loop();
@@ -233,7 +235,7 @@ function loop(){
     }catch(e){ seen = 'error ' + e.message; }
   }
   showDet();
-  st.innerHTML = '<span class="rec">● Grabando</span> · buffer ' + chunks.length + ' s';
+  st.innerHTML = '<span class="rec">● Grabando</span> · buffer ' + Math.round(Math.min(+$('dur').value, (Date.now() - recStart) / 1000)) + ' s';
   setTimeout(loop, 100);
 }
 
@@ -241,8 +243,9 @@ async function save(why){
   if (!header || !chunks.length) return;
   lastSave = Date.now(); flash();
   const type = rec.mimeType || mime || 'video/webm';
-  const blob = new Blob([header, ...chunks], {type});
-  const o = {blob, type, why, ts: Date.now()};
+  const blob = new Blob([header, ...chunks.map(c => c.b)], {type});
+  const secs = Math.round(Math.min(+$('dur').value, (Date.now() - recStart) / 1000));
+  const o = {blob, type, why: why + ' · ~' + secs + ' s', ts: Date.now()};
   o.id = await dbAdd(o);
   addCard(o, true);
 }
