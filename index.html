@@ -154,7 +154,10 @@ details[open].card summary::after{content:"Contraer ⌃";color:var(--acfg);backg
         <div class="seg" data-key="cam"><button data-v="ultra">0.5× Amplia</button><button data-v="environment">1× Normal</button><button data-v="user">Frontal</button></div></div>
       <div class="group"><div class="lbl">Orientación del video</div>
         <div class="seg" data-key="orient"><button data-v="h">▭ Horizontal</button><button data-v="v">▯ Vertical</button></div>
-        <p class="hint">El video se graba siempre en la orientación que elijas, sin importar cómo esté el teléfono. Si no coincide con la posición del teléfono, se recortan los bordes. Lo ideal para ver toda la pista es horizontal.</p></div>
+        <p class="hint">El video y el visor siempre tienen la orientación que elijas, sin importar cómo esté el teléfono. Lo ideal para ver toda la pista es horizontal.</p></div>
+      <div class="group"><div class="lbl">Si el teléfono está en otra posición</div>
+        <div class="seg" data-key="fit"><button data-v="contain">Mostrar todo</button><button data-v="cover">Recortar</button></div>
+        <p class="hint">“Mostrar todo” conserva todo el campo de visión (con bandas negras). “Recortar” llena el cuadro, pero pierde los bordes y se ve como más zoom.</p></div>
       <div class="group"><div class="lbl">Calidad</div>
         <div class="seg" data-key="res"><button data-v="1280x720">720p</button><button data-v="1920x1080">1080p</button><button data-v="3840x2160">4K</button></div>
         <p class="hint">Recomendado: 1080p y 30 fps. 4K calienta el teléfono.</p></div>
@@ -184,13 +187,13 @@ const need = () => cfg.eco === '1' ? 2 : 3, detMs = () => cfg.eco === '1' ? 300 
 const BITRATE = {480:2.5e6, 720:5e6, 1080:10e6, 2160:25e6};
 const HINTS = ['Muestra la palma abierta cerca de la cámara (medio segundo).', 'Levanta ambos brazos por encima de la cabeza (≈1 s). Funciona a varios metros.', 'Cualquiera de los dos gestos guarda la jugada.'];
 const KIND = {mano:'✋ Mano abierta', brazos:'🙌 Brazos arriba', voz:'🎙 Voz', 'botón':'🔘 Botón', manual:'👆 Manual'};
-let cfg = {dur:'30', cam:'ultra', res:'1920x1080', fps:'30', mode:'0', orient:'h', eco:'0', prev:null};
+let cfg = {dur:'30', cam:'ultra', res:'1920x1080', fps:'30', mode:'0', orient:'h', fit:'contain', eco:'0', prev:null};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('rp3_cfg') || '{}')); } catch(e){}
 const persist = () => { try { localStorage.setItem('rp3_cfg', JSON.stringify(cfg)); } catch(e){} };
 if (cfg.prev) { cfg.res = cfg.prev.res; cfg.fps = cfg.prev.fps; cfg.prev = null; persist(); } // versión anterior: devolver la calidad que tenías
 
 let rec, recStart = 0, header = null, chunks = [], mime = '', gestRec, poseRec, detG = 'cargando…', detP = 'cargando…', seen = '';
-let outW = 1920, outH = 1080, drawing = false, lastTouch = Date.now(), blackMsg = '', lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1;
+let zoomVal = null, noteOn = false, outW = 1920, outH = 1080, drawing = false, lastTouch = Date.now(), blackMsg = '', lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1;
 const mode = () => +cfg.mode;
 
 // ---------- interfaz ----------
@@ -219,6 +222,7 @@ document.querySelectorAll('.seg[data-key]').forEach(g => {
   syncs.push(sync); sync();
 });
 function onCfg(k){
+  if (k === 'fit') checkOrient();
   if (k === 'mode') { hits = 0; armsSince = 0; $('hint').textContent = HINTS[mode()]; showDet(); }
   if (['res','fps','cam','orient'].includes(k) && running) { stopCam(); start(); }
 }
@@ -301,6 +305,7 @@ async function start(){
     const [W, H] = cfg.orient === 'v' ? [H0, W0] : [W0, H0];   // vertical = ancho y alto intercambiados
     const stream = await openStream(W, H, fps);
     track = stream.getVideoTracks()[0];
+    track.onended = () => { if (running) { say('La cámara se detuvo; reiniciando…'); stopCam(); start(); } };
     v.srcObject = stream; setUI(true); await v.play();
     const s = track.getSettings(), vw = v.videoWidth || s.width, vh = v.videoHeight || s.height;
     outW = W; outH = H;                                   // la salida depende SOLO de los botones
@@ -308,9 +313,8 @@ async function start(){
     fitBox($('stage'), outW, outH, 52);
     const tag = outW + '×' + outH + (s.frameRate ? ' · ' + Math.round(s.frameRate) + ' fps' : '');
     $('qpill').textContent = tag;
-    const cropped = vw && vh && (vh > vw) !== (outH > outW);
-    $('info').textContent = 'Grabando en ' + (outH > outW ? 'vertical' : 'horizontal') + ' ' + tag + (ultra ? ' · lente ultra gran angular' : '') + (cropped ? ' · el teléfono está en la otra posición: se recortan los bordes' : '');
-    await setupZoom();
+    $('info').textContent = 'Grabando en ' + (outH > outW ? 'vertical' : 'horizontal') + ' ' + tag + (ultra ? ' · lente ultra gran angular' : '');
+    await setupZoom(); checkOrient();
     mime = pickMime(); header = null; chunks = [];
     const opts = {videoBitsPerSecond: BITRATE[H0] || 5e6}; if (mime) opts.mimeType = mime;
     let recStream = stream;
@@ -337,7 +341,8 @@ function startDraw(){   // copia cada fotograma de la cámara al lienzo con la o
   const draw = () => {
     if (!drawing) return;
     if (v.videoWidth) {
-      const k = Math.max(outW / v.videoWidth, outH / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+      const f = cfg.fit === 'cover' ? Math.max : Math.min, k = f(outW / v.videoWidth, outH / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+      if (cfg.fit !== 'cover') { cx.fillStyle = '#000'; cx.fillRect(0, 0, outW, outH); }
       cx.drawImage(v, (outW - w) / 2, (outH - h) / 2, w, h);
     }
     next();
@@ -346,7 +351,7 @@ function startDraw(){   // copia cada fotograma de la cámara al lienzo con la o
   next();
 }
 function stopCam(){
-  running = false; drawing = false;
+  running = false; drawing = false; zoomVal = null;
   try{ rec.stop(); }catch(e){}
   v.srcObject?.getTracks().forEach(t => t.stop());
   try{ wake?.release(); }catch(e){}
@@ -362,15 +367,39 @@ async function setupZoom(){
   zfactor = ultra ? 0.5 : 1;
   const target = Math.max(c.zoom.min, 0.5 / zfactor);
   const z = $('zoom'); z.min = c.zoom.min; z.max = c.zoom.max; z.step = c.zoom.step || 0.1;
+  zoomVal = target;
   try{ await track.applyConstraints({advanced:[{zoom:target}]}); }catch(e){}
   z.value = track.getSettings().zoom || target; $('zval').textContent = (z.value * zfactor).toFixed(1) + '×';
   $('zrow').hidden = false;
   if (cfg.cam === 'ultra' && !ultra) $('info').textContent += ' · no encontré la lente ultra gran angular; zoom mínimo ' + c.zoom.min.toFixed(1) + '×';
 }
 $('zoom').oninput = async e => {
-  const val = +e.target.value; $('zval').textContent = (val * zfactor).toFixed(1) + '×';
+  const val = +e.target.value; zoomVal = val; $('zval').textContent = (val * zfactor).toFixed(1) + '×';
   try{ await track.applyConstraints({advanced:[{zoom:val}]}); }catch(err){}
 };
+
+async function applyZoom(){   // vuelve a aplicar el zoom (Safari lo reinicia al girar el teléfono)
+  if (!track || zoomVal == null) return;
+  try{ await track.applyConstraints({advanced:[{zoom:zoomVal}]}); }catch(e){}
+  setTimeout(async () => {
+    const cur = track?.getSettings?.().zoom;
+    if (cur != null && Math.abs(cur - zoomVal) > 0.05) { try{ await track.applyConstraints({zoom:zoomVal}); }catch(e){} }
+  }, 250);
+}
+function checkOrient(){   // avisa si el teléfono está en otra posición que la elegida
+  if (!track || !v.videoWidth) return;
+  const mism = (v.videoHeight > v.videoWidth) !== (outH > outW);
+  if (mism) { say('El teléfono está en la otra posición: el video se graba en ' + (outH > outW ? 'vertical' : 'horizontal') + (cfg.fit === 'cover' ? ', recortando los bordes.' : ', con bandas negras (se ve todo).')); noteOn = true; }
+  else if (noteOn) { say(''); noteOn = false; }
+}
+let rt;
+const onRot = () => { clearTimeout(rt); rt = setTimeout(() => {
+  if (!running) return;
+  if (track.readyState === 'ended') { stopCam(); start(); return; }
+  applyZoom(); checkOrient(); setTimeout(() => { applyZoom(); checkOrient(); }, 1500);
+}, 500); };
+window.addEventListener('orientationchange', onRot); window.addEventListener('resize', onRot);
+screen.orientation?.addEventListener?.('change', onRot);
 
 // ---------- detección de gestos ----------
 function palmOpen(){
