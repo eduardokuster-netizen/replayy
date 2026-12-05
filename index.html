@@ -23,8 +23,7 @@ header{display:flex;align-items:center;justify-content:space-between;padding:6px
 .card h3,.lbl{margin:0 0 8px;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 /* escenario */
 .stage{position:relative;width:100%;aspect-ratio:16/9;margin:0 auto;border-radius:20px;overflow:hidden;background:var(--s2);border:1px solid var(--line)}
-.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;border-radius:0;max-height:none;opacity:0;pointer-events:none}
-#rc{position:absolute;inset:0;width:100%;height:100%;background:#000}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;border-radius:0;max-height:none;pointer-events:none}
 .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);padding:14px}
 .ph b{display:block;color:var(--fg);font-size:16px;margin-top:8px}
 .ph svg{width:42px;height:42px;opacity:.7}
@@ -104,7 +103,6 @@ details[open].card summary::after{content:"Contraer ⌃";color:var(--acfg);backg
   <section>
     <div class="stage" id="stage">
       <video id="v" playsinline muted autoplay hidden></video>
-      <canvas id="rc" hidden></canvas>
       <div class="ph" id="ph"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="3"/></svg><b>Cámara apagada</b>Toca “Iniciar grabación”</div></div>
       <div class="ov top"><span class="pill rec" id="recpill" hidden>REC</span><span class="pill" id="qpill" hidden></span></div>
       <div class="ov bot" id="barrow" hidden><div class="bar"><i id="barfill"></i></div><span class="bt mono" id="bartxt"></span></div>
@@ -125,7 +123,7 @@ details[open].card summary::after{content:"Contraer ⌃";color:var(--acfg);backg
     <div class="card" id="howto">
       <h3>Cómo funciona</h3>
       <ol class="how">
-        <li><span>1</span>Pon el teléfono fijo, en horizontal, y toca <b>Iniciar grabación</b>.</li>
+        <li><span>1</span>Pon el teléfono fijo, en horizontal o vertical como prefieras, y toca <b>Iniciar grabación</b>.</li>
         <li><span>2</span>Juega normal. La app graba sin parar, pero solo guarda lo último.</li>
         <li><span>3</span>Tras una buena jugada, márcala (gesto, voz o botón) y se guardan los últimos segundos.</li>
       </ol>
@@ -143,7 +141,7 @@ details[open].card summary::after{content:"Contraer ⌃";color:var(--acfg);backg
     <div class="card">
       <h3>Batería</h3>
       <button class="toggle" id="eco" style="margin-top:0"><span>🔋 Modo ahorro</span><i class="sw"></i></button>
-      <p class="hint">Oscurece la pantalla sola a los 10 s, revisa los gestos 3 veces por segundo (en vez de 10) y apaga el reconocimiento de voz para guardar clips. No cambia la resolución ni los fps. Toca la pantalla para volver.</p>
+      <p class="hint">Oscurece la pantalla sola a los 10 s, revisa los gestos con menos frecuencia y apaga el reconocimiento de voz para guardar clips. No cambia la resolución ni los fps. Toca la pantalla para volver.</p>
     </div>
 
     <details class="card" id="settings">
@@ -152,12 +150,7 @@ details[open].card summary::after{content:"Contraer ⌃";color:var(--acfg);backg
         <div class="seg" data-key="dur"><button data-v="15">15 s</button><button data-v="30">30 s</button><button data-v="45">45 s</button><button data-v="60">60 s</button></div></div>
       <div class="group"><div class="lbl">Cámara</div>
         <div class="seg" data-key="cam"><button data-v="ultra">0.5× Amplia</button><button data-v="environment">1× Normal</button><button data-v="user">Frontal</button></div></div>
-      <div class="group"><div class="lbl">Orientación del video</div>
-        <div class="seg" data-key="orient"><button data-v="h">▭ Horizontal</button><button data-v="v">▯ Vertical</button></div>
-        <p class="hint">El video y el visor siempre tienen la orientación que elijas, sin importar cómo esté el teléfono. Lo ideal para ver toda la pista es horizontal.</p></div>
-      <div class="group"><div class="lbl">Si el teléfono está en otra posición</div>
-        <div class="seg" data-key="fit"><button data-v="contain">Mostrar todo</button><button data-v="cover">Recortar</button></div>
-        <p class="hint">“Mostrar todo” conserva todo el campo de visión (con bandas negras). “Recortar” llena el cuadro, pero pierde los bordes y se ve como más zoom.</p></div>
+      <p class="hint">📐 La orientación es automática: si el teléfono está en vertical, el video se graba en vertical; si está en horizontal, en horizontal. Al girar el teléfono, la cámara se reinicia (el buffer se vacía).</p>
       <div class="group"><div class="lbl">Calidad</div>
         <div class="seg" data-key="res"><button data-v="1280x720">720p</button><button data-v="1920x1080">1080p</button><button data-v="3840x2160">4K</button></div>
         <p class="hint">Recomendado: 1080p y 30 fps. 4K calienta el teléfono.</p></div>
@@ -183,17 +176,17 @@ details[open].card summary::after{content:"Contraer ⌃";color:var(--acfg);backg
 const $ = id => document.getElementById(id);
 const v = $('v');
 const COOLDOWN = 3000, ARMS_HOLD = 800;
-const need = () => cfg.eco === '1' ? 2 : 3, detMs = () => cfg.eco === '1' ? 300 : 100;
+const need = () => cfg.eco === '1' ? 2 : 3, detMs = () => cfg.eco === '1' ? 400 : 250;
 const BITRATE = {480:2.5e6, 720:5e6, 1080:10e6, 2160:25e6};
 const HINTS = ['Muestra la palma abierta cerca de la cámara (medio segundo).', 'Levanta ambos brazos por encima de la cabeza (≈1 s). Funciona a varios metros.', 'Cualquiera de los dos gestos guarda la jugada.'];
 const KIND = {mano:'✋ Mano abierta', brazos:'🙌 Brazos arriba', voz:'🎙 Voz', 'botón':'🔘 Botón', manual:'👆 Manual'};
-let cfg = {dur:'30', cam:'ultra', res:'1920x1080', fps:'30', mode:'0', orient:'h', fit:'contain', eco:'0', prev:null};
+let cfg = {dur:'30', cam:'ultra', res:'1920x1080', fps:'30', mode:'0', eco:'0', prev:null};
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('rp3_cfg') || '{}')); } catch(e){}
 const persist = () => { try { localStorage.setItem('rp3_cfg', JSON.stringify(cfg)); } catch(e){} };
 if (cfg.prev) { cfg.res = cfg.prev.res; cfg.fps = cfg.prev.fps; cfg.prev = null; persist(); } // versión anterior: devolver la calidad que tenías
 
 let rec, recStart = 0, header = null, chunks = [], mime = '', gestRec, poseRec, detG = 'cargando…', detP = 'cargando…', seen = '';
-let zoomVal = null, noteOn = false, outW = 1920, outH = 1080, drawing = false, lastTouch = Date.now(), blackMsg = '', lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1;
+let startPortrait = false, startDev = false, lastTouch = Date.now(), blackMsg = '', lastSave = 0, hits = 0, armsSince = 0, wake, running = false, track, actx, ultra = false, zfactor = 1;
 const mode = () => +cfg.mode;
 
 // ---------- interfaz ----------
@@ -211,7 +204,7 @@ function showDet(){
   $('det').textContent = 'Detector: ' + p.join(' · ') + (running && seen ? ' · ve: ' + seen : '');
 }
 function setUI(on){
-  $('go').hidden = on; $('runrow').hidden = !on; $('ph').hidden = on; v.hidden = !on; $('rc').hidden = !on;
+  $('go').hidden = on; $('runrow').hidden = !on; $('ph').hidden = on; v.hidden = !on;
   $('recpill').hidden = !on; $('qpill').hidden = !on; $('barrow').hidden = !on; $('howto').hidden = on;
   $('dark').hidden = !on; if (!on) $('black').hidden = true;
 }
@@ -222,9 +215,8 @@ document.querySelectorAll('.seg[data-key]').forEach(g => {
   syncs.push(sync); sync();
 });
 function onCfg(k){
-  if (k === 'fit') checkOrient();
   if (k === 'mode') { hits = 0; armsSince = 0; $('hint').textContent = HINTS[mode()]; showDet(); }
-  if (['res','fps','cam','orient'].includes(k) && running) { stopCam(); start(); }
+  if (['res','fps','cam'].includes(k) && running) { stopCam(); start(); }
 }
 $('hint').textContent = HINTS[mode()];
 document.addEventListener('click', e => { if (e.target.closest('button')) document.activeElement?.blur(); });
@@ -301,26 +293,28 @@ async function openStream(W, H, fps){
 async function start(){
   try{
     say('');
-    const [W0, H0] = cfg.res.split('x').map(Number), fps = +cfg.fps;
-    const [W, H] = cfg.orient === 'v' ? [H0, W0] : [W0, H0];   // vertical = ancho y alto intercambiados
-    const stream = await openStream(W, H, fps);
-    track = stream.getVideoTracks()[0];
+    const [W, H] = cfg.res.split('x').map(Number), fps = +cfg.fps;
+    const devPortrait = () => window.matchMedia('(orientation: portrait)').matches;
+    // se pide en horizontal; el iPhone entrega el video según la posición del teléfono
+    let stream = await openStream(W, H, fps);
+    track = stream.getVideoTracks()[0]; v.srcObject = stream; setUI(true); await v.play();
+    if ((v.videoHeight > v.videoWidth) !== devPortrait()) {   // la cámara entregó la orientación contraria: probar con ancho y alto invertidos
+      stream.getTracks().forEach(t => t.stop());
+      stream = await openStream(H, W, fps);
+      track = stream.getVideoTracks()[0]; v.srcObject = stream; await v.play();
+    }
     track.onended = () => { if (running) { say('La cámara se detuvo; reiniciando…'); stopCam(); start(); } };
-    v.srcObject = stream; setUI(true); await v.play();
-    const s = track.getSettings(), vw = v.videoWidth || s.width, vh = v.videoHeight || s.height;
-    outW = W; outH = H;                                   // la salida depende SOLO de los botones
-    const rc = $('rc'); rc.width = outW; rc.height = outH;
-    fitBox($('stage'), outW, outH, 52);
-    const tag = outW + '×' + outH + (s.frameRate ? ' · ' + Math.round(s.frameRate) + ' fps' : '');
+    const s = track.getSettings(), vw = v.videoWidth, vh = v.videoHeight;
+    startPortrait = vh > vw; startDev = devPortrait();
+    fitBox($('stage'), vw, vh, 52);                       // el visor tiene la misma proporción que lo que se graba
+    const tag = vw + '×' + vh + (s.frameRate ? ' · ' + Math.round(s.frameRate) + ' fps' : '');
     $('qpill').textContent = tag;
-    $('info').textContent = 'Grabando en ' + (outH > outW ? 'vertical' : 'horizontal') + ' ' + tag + (ultra ? ' · lente ultra gran angular' : '');
-    await setupZoom(); checkOrient();
+    $('info').textContent = 'Grabando en ' + (startPortrait ? 'vertical' : 'horizontal') + ' ' + tag + (ultra ? ' · lente ultra gran angular' : '');
+    if (startPortrait !== startDev) info('la cámara no siguió la posición del teléfono');
+    await setupZoom();
     mime = pickMime(); header = null; chunks = [];
-    const opts = {videoBitsPerSecond: BITRATE[H0] || 5e6}; if (mime) opts.mimeType = mime;
-    let recStream = stream;
-    if (rc.captureStream) { startDraw(); recStream = new MediaStream([...rc.captureStream().getVideoTracks(), ...stream.getAudioTracks()]); }
-    else info('Este navegador no permite fijar la orientación; se graba según la posición del teléfono.');
-    rec = new MediaRecorder(recStream, opts);
+    const opts = {videoBitsPerSecond: BITRATE[Math.min(W, H)] || 5e6}; if (mime) opts.mimeType = mime;
+    rec = new MediaRecorder(stream, opts);
     rec.ondataavailable = e => {
       if (!e.data.size) return;
       if (!header) { header = e.data; return; }
@@ -336,22 +330,8 @@ async function start(){
   }catch(e){ stopCam(); setUI(false); say('No se pudo abrir la cámara: ' + e.message); }
 }
 function info(t){ $('info').textContent += ' · ' + t; }
-function startDraw(){   // copia cada fotograma de la cámara al lienzo con la orientación elegida (recorte tipo "cover")
-  const cx = $('rc').getContext('2d'); drawing = true;
-  const draw = () => {
-    if (!drawing) return;
-    if (v.videoWidth) {
-      const f = cfg.fit === 'cover' ? Math.max : Math.min, k = f(outW / v.videoWidth, outH / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
-      if (cfg.fit !== 'cover') { cx.fillStyle = '#000'; cx.fillRect(0, 0, outW, outH); }
-      cx.drawImage(v, (outW - w) / 2, (outH - h) / 2, w, h);
-    }
-    next();
-  };
-  const next = () => v.requestVideoFrameCallback ? v.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
-  next();
-}
 function stopCam(){
-  running = false; drawing = false; zoomVal = null;
+  running = false;
   try{ rec.stop(); }catch(e){}
   v.srcObject?.getTracks().forEach(t => t.stop());
   try{ wake?.release(); }catch(e){}
@@ -367,37 +347,25 @@ async function setupZoom(){
   zfactor = ultra ? 0.5 : 1;
   const target = Math.max(c.zoom.min, 0.5 / zfactor);
   const z = $('zoom'); z.min = c.zoom.min; z.max = c.zoom.max; z.step = c.zoom.step || 0.1;
-  zoomVal = target;
   try{ await track.applyConstraints({advanced:[{zoom:target}]}); }catch(e){}
   z.value = track.getSettings().zoom || target; $('zval').textContent = (z.value * zfactor).toFixed(1) + '×';
   $('zrow').hidden = false;
   if (cfg.cam === 'ultra' && !ultra) $('info').textContent += ' · no encontré la lente ultra gran angular; zoom mínimo ' + c.zoom.min.toFixed(1) + '×';
 }
 $('zoom').oninput = async e => {
-  const val = +e.target.value; zoomVal = val; $('zval').textContent = (val * zfactor).toFixed(1) + '×';
+  const val = +e.target.value; $('zval').textContent = (val * zfactor).toFixed(1) + '×';
   try{ await track.applyConstraints({advanced:[{zoom:val}]}); }catch(err){}
 };
 
-async function applyZoom(){   // vuelve a aplicar el zoom (Safari lo reinicia al girar el teléfono)
-  if (!track || zoomVal == null) return;
-  try{ await track.applyConstraints({advanced:[{zoom:zoomVal}]}); }catch(e){}
-  setTimeout(async () => {
-    const cur = track?.getSettings?.().zoom;
-    if (cur != null && Math.abs(cur - zoomVal) > 0.05) { try{ await track.applyConstraints({zoom:zoomVal}); }catch(e){} }
-  }, 250);
-}
-function checkOrient(){   // avisa si el teléfono está en otra posición que la elegida
-  if (!track || !v.videoWidth) return;
-  const mism = (v.videoHeight > v.videoWidth) !== (outH > outW);
-  if (mism) { say('El teléfono está en la otra posición: el video se graba en ' + (outH > outW ? 'vertical' : 'horizontal') + (cfg.fit === 'cover' ? ', recortando los bordes.' : ', con bandas negras (se ve todo).')); noteOn = true; }
-  else if (noteOn) { say(''); noteOn = false; }
-}
 let rt;
-const onRot = () => { clearTimeout(rt); rt = setTimeout(() => {
+function reeval(){   // al girar el teléfono se reinicia la cámara para que el video se grabe con la proporción correcta
   if (!running) return;
-  if (track.readyState === 'ended') { stopCam(); start(); return; }
-  applyZoom(); checkOrient(); setTimeout(() => { applyZoom(); checkOrient(); }, 1500);
-}, 500); };
+  const dev = window.matchMedia('(orientation: portrait)').matches, raw = v.videoHeight > v.videoWidth;
+  if (track.readyState === 'ended' || dev !== startDev || raw !== startPortrait) {
+    say('Cambió la posición del teléfono: reiniciando la cámara para grabar con la proporción correcta…'); stopCam(); start();
+  }
+}
+const onRot = () => { clearTimeout(rt); rt = setTimeout(() => { reeval(); setTimeout(reeval, 1500); }, 500); };
 window.addEventListener('orientationchange', onRot); window.addEventListener('resize', onRot);
 screen.orientation?.addEventListener?.('change', onRot);
 
@@ -442,7 +410,7 @@ async function save(kind){
   const type = rec.mimeType || mime || 'video/webm';
   const blob = new Blob([header, ...chunks.map(c => c.b)], {type});
   const secs = Math.round(Math.min(+cfg.dur, (Date.now() - recStart) / 1000));
-  const o = {blob, type, kind, secs, w:outW, h:outH, ts: Date.now()};
+  const o = {blob, type, kind, secs, w:v.videoWidth, h:v.videoHeight, ts: Date.now()};
   o.id = await dbAdd(o);
   clipsData.push(o); updateCounts(); if (!car.hidden) renderCarrete();
   toast('✓ Guardada en el Carrete · ' + secs + ' s');
